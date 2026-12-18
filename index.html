@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OPM MART — Build • Buy • Grow | All India Real-Time Marketplace</title>
+    <meta
+      name="description"
+      content="India's B2B & Retail Marketplace. Find verified retailers near you, manage projects, track orders, and book delivery."
+    />
+    <meta name="theme-color" content="#1565C0" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="OPM MART" />
+    <meta property="og:title" content="OPM MART — Build • Buy • Grow" />
+    <meta
+      property="og:description"
+      content="India's B2B & Retail Real-Time Marketplace."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/pwa-192x192.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" as="image" href="/assets/opm-logo.webp" type="image/webp" />
+    <link rel="preload" as="image" href="/assets/opm-logo-sm.webp" type="image/webp" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+  </head>
+  <body class="bg-[#F7FAFF] text-[#172B4D] antialiased selection:bg-[#1565C0] selection:text-white" style="margin:0;background:#F7FAFF;color:#172B4D;font-family:system-ui,-apple-system,sans-serif;">
+    <div id="root">
+      <div style="min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:#F7FAFF;">
+        <div style="width:76px;height:64px;border-radius:18px;background:#ffffff;border:1px solid #CFE2FF;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 25px rgba(21,101,192,0.14);margin-bottom:14px;padding:6px;">
+          <img src="/assets/opm-logo-sm.webp" width="56" height="42" alt="OPM MART Logo" onerror="this.src='/assets/opm-logo-192.png'" style="width:100%;height:100%;object-fit:contain;" />
+        </div>
+        <p style="margin:0;font-size:15px;font-weight:700;color:#172B4D;">Loading OPM MART...</p>
+        <p style="margin:6px 0 0;font-size:12px;color:#475569;">Preparing marketplace &amp; verified shop discovery</p>
+        <div id="opm-boot-retry" style="display:none;margin-top:18px;max-width:340px;">
+          <p style="margin:0 0 10px;font-size:12px;color:#475569;line-height:1.45;">
+            Taking longer than expected on this network. Please reload to reconnect.
+          </p>
+          <button
+            type="button"
+            onclick="window.__opmHardReload ? window.__opmHardReload(true) : window.location.reload()"
+            style="padding:10px 18px;border:none;border-radius:12px;background:#1565C0;color:#ffffff;font-weight:700;font-size:13px;cursor:pointer;"
+          >
+            Reload OPM MART
+          </button>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var shownReason = false;
+        window.__opmHardReload = function (clearLocks) {
+          try {
+            if (clearLocks) {
+              window.sessionStorage.removeItem('opm_boot_retry_once');
+              window.sessionStorage.removeItem('opm_chunk_reload_once');
+            }
+          } catch (e) {}
+          var navigateFresh = function () {
+            try {
+              var u = new URL(window.location.href);
+              u.searchParams.set('_opm_v', String(Date.now()));
+              window.location.replace(u.toString());
+            } catch (e) {
+              window.location.reload();
+            }
+          };
+          var cleared = [];
+          try {
+            if ('serviceWorker' in navigator && navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              cleared.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (r) {
+                    var script = (r.active && r.active.scriptURL) || (r.waiting && r.waiting.scriptURL) || (r.installing && r.installing.scriptURL) || '';
+                    if (clearLocks || script.indexOf('firebase-messaging-sw.js') === -1) {
+                      return r.unregister();
+                    }
+                    return Promise.resolve(false);
+                  }));
+                }).catch(function () {})
+              );
+            }
+            if ('caches' in window && window.caches && window.caches.keys) {
+              cleared.push(
+                window.caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) { return window.caches.delete(k); }));
+                }).catch(function () {})
+              );
+            }
+          } catch (e) {}
+          if (cleared.length === 0) {
+            navigateFresh();
+            return;
+          }
+          var done = false;
+          var finish = function () {
+            if (done) return;
+            done = true;
+            navigateFresh();
+          };
+          Promise.all(cleared).then(finish, finish);
+          setTimeout(finish, 1500);
+        };
+        function tryAutoRecoverOnce() {
+          try {
+            var key = 'opm_boot_retry_once';
+            if (!window.sessionStorage.getItem(key)) {
+              window.sessionStorage.setItem(key, '1');
+              window.__opmHardReload(false);
+              return true;
+            }
+          } catch (e) {}
+          return false;
+        }
+        window.__opmBootFail = function (reason) {
+          if (window.__opmMounted) return;
+          var text = reason ? String(reason) : '';
+          var lower = text.toLowerCase();
+          if (
+            lower.indexOf('dynamically imported module') !== -1 ||
+            lower.indexOf('loading chunk') !== -1 ||
+            lower.indexOf('failed to fetch') !== -1
+          ) {
+            if (tryAutoRecoverOnce()) return;
+          }
+          var retry = document.getElementById('opm-boot-retry');
+          if (retry) {
+            retry.style.display = 'block';
+            if (text && !shownReason) {
+              shownReason = true;
+              var msg = document.createElement('p');
+              msg.style.cssText = 'margin:10px auto 0;max-width:340px;font-size:12px;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;padding:8px 12px;border-radius:10px;word-break:break-word;';
+              msg.textContent = text;
+              retry.appendChild(msg);
+            }
+          }
+        };
+        window.addEventListener('error', function (ev) {
+          if (window.__opmMounted || !ev) return;
+          if (ev.message) {
+            window.__opmBootFail(ev.message);
+          } else if (ev.target && ev.target.tagName === 'SCRIPT') {
+            var scriptSrc = ev.target.src || '';
+            var isAppScript = !scriptSrc || scriptSrc.indexOf(window.location.origin) === 0 || scriptSrc.charAt(0) === '/';
+            if (!isAppScript) return;
+            if (!tryAutoRecoverOnce()) {
+              var shortSrc = scriptSrc ? ' (' + scriptSrc.replace(window.location.origin, '') + ')' : '';
+              window.__opmBootFail('Failed to load script module' + shortSrc + '. Tap Reload OPM MART.');
+            }
+          }
+        }, true);
+        window.addEventListener('vite:preloadError', function (ev) {
+          if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+          if (window.__opmMounted) return;
+          if (!tryAutoRecoverOnce()) {
+            window.__opmBootFail('Failed to preload application module. Tap Reload OPM MART.');
+          }
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+          if (!window.__opmMounted && ev && ev.reason) {
+            var r = ev.reason;
+            window.__opmBootFail(r && r.message ? r.message : String(r));
+          }
+        });
+        setTimeout(function () {
+          if (!window.__opmMounted) {
+            var retry = document.getElementById('opm-boot-retry');
+            if (retry) retry.style.display = 'block';
+          }
+        }, 7500);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx" onerror="window.__opmBootFail && window.__opmBootFail('Failed to load application bundle (/src/main.tsx).')"></script>
+  </body>
+</html>

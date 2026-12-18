@@ -1,0 +1,1333 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated customer, retailer, or admin profile in OPM Mart.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "retailer", "distributor", "admin"],
+          "maxLength": 16,
+          "description": "Active portal role for the account."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Full display name."
+        },
+        "mobile": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Verified mobile phone number."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User email address."
+        },
+        "gender": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "dob": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "district": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "tehsil": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "villageLocality": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "town": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "pincode": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "locationSource": {
+          "type": "string",
+          "enum": ["gps", "map-pin", "geocoded-address", "pincode-centroid"],
+          "maxLength": 24
+        },
+        "locationConfirmed": {
+          "type": "boolean"
+        },
+        "shopId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "distributorId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "fatherName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "block": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bankAccount": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "ifscCode": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "upiId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "panNumber": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 65000,
+          "description": "Customer profile photo URL saved via Firebase Storage."
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "deactivated", "blocked"],
+          "maxLength": 20,
+          "description": "Admin moderation state for the user account."
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": [
+            "en", "hi", "pa", "mr", "gu", "ta", "te", "kn", "ml", "bn", "or", "as",
+            "ur", "ne", "kok", "mai", "sa", "sd", "mni", "brx", "doi", "ks", "sat"
+          ],
+          "maxLength": 10,
+          "description": "Preferred UI language code stored on the user profile (English + 22 scheduled Indian languages)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "fullName", "mobile", "email", "lat", "lng", "locationConfirmed", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Registered retailer storefront with delivery slabs and GPS location.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "handle": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_]+$",
+          "maxLength": 60
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "shopType": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "ownerPhoto": {
+          "type": "string",
+          "maxLength": 65000
+        },
+        "shopPhoto": {
+          "type": "string",
+          "maxLength": 65000
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "kycStatus": {
+          "type": "string",
+          "enum": ["verified", "pending", "rejected"],
+          "maxLength": 16
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "deactivated", "suspended"],
+          "maxLength": 20
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "rating": {
+          "type": "number"
+        },
+        "reviewCount": {
+          "type": "number"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "address": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "villageLocality": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "town": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tehsil": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "district": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "pincode": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "locationSource": {
+          "type": "string",
+          "enum": ["gps", "map-pin", "geocoded-address", "pincode-centroid"],
+          "maxLength": 24
+        },
+        "gstNumber": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "panNumber": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "upiId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "contact": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "inStock": {
+          "type": "boolean"
+        },
+        "coverageAreaKm": {
+          "type": "number"
+        },
+        "deliveryBaseFee": {
+          "type": "number"
+        },
+        "deliveryBaseKm": {
+          "type": "number"
+        },
+        "deliveryExtraPerKm": {
+          "type": "number"
+        },
+        "fare5Km": {
+          "type": "number"
+        },
+        "fare10Km": {
+          "type": "number"
+        },
+        "fare15Km": {
+          "type": "number"
+        },
+        "rentalEnabled": {
+          "type": "boolean"
+        },
+        "minCharge": {
+          "type": "number"
+        },
+        "maxCharge": {
+          "type": "number"
+        },
+        "loadingChargeEnabled": {
+          "type": "boolean"
+        },
+        "loadingCharge": {
+          "type": "number"
+        },
+        "unloadingChargeEnabled": {
+          "type": "boolean"
+        },
+        "unloadingCharge": {
+          "type": "number"
+        },
+        "returnChargeEnabled": {
+          "type": "boolean"
+        },
+        "returnCharge": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "name", "handle", "ownerName", "verified", "kycStatus", "lat", "lng", "address", "city", "state", "pincode", "gstNumber", "contact", "inStock", "coverageAreaKm", "fare5Km", "fare10Km", "fare15Km", "rentalEnabled", "createdAt", "updatedAt"]
+    },
+    "Material": {
+      "title": "Material",
+      "description": "Construction material SKU belonging to a retailer shop.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "shopId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subcategory": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240
+        },
+        "company": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "barcode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "sku": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "barcodeFormat": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "variant": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "material": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "size": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "weight": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "packagingDetails": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "additionalInfo": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "productSourceUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "quantityLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "features": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "maxLength": 280
+          }
+        },
+        "specifications": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string", "maxLength": 100 },
+              "value": { "type": "string", "maxLength": 280 },
+              "confirmed": { "type": "boolean" }
+            },
+            "required": ["label", "value"]
+          }
+        },
+        "aiDetectedCategory": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fieldsRequiringConfirmation": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "deliveryAvailable": {
+          "type": "boolean"
+        },
+        "aiAssisted": {
+          "type": "boolean"
+        },
+        "aiPhotoshootUsed": {
+          "type": "boolean"
+        },
+        "photoshootStatus": {
+          "type": "string",
+          "enum": ["none", "studio-enhanced", "ai-generated"],
+          "maxLength": 24
+        },
+        "bgMode": {
+          "type": "string",
+          "enum": ["white", "transparent", "original"],
+          "maxLength": 16
+        },
+        "confirmedByRetailer": {
+          "type": "boolean"
+        },
+        "searchKeywords": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "mrp": {
+          "type": "number"
+        },
+        "purchaseRate": {
+          "type": "number"
+        },
+        "saleRate": {
+          "type": "number"
+        },
+        "basePrice": {
+          "type": "number"
+        },
+        "gstAmount": {
+          "type": "number"
+        },
+        "finalPrice": {
+          "type": "number"
+        },
+        "gstMode": {
+          "type": "string",
+          "enum": ["exclusive", "inclusive"],
+          "maxLength": 16
+        },
+        "gstInclusive": {
+          "type": "boolean"
+        },
+        "gstClassification": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "hsnCode": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "stock": {
+          "type": "number"
+        },
+        "gstPercent": {
+          "type": "number"
+        },
+        "listed": {
+          "type": "boolean"
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 65000
+        },
+        "photoUrls": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "maxLength": 65000
+          }
+        },
+        "catalogPhotos": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "maxLength": 80 },
+              "angleKey": { "type": "string", "maxLength": 40 },
+              "label": { "type": "string", "maxLength": 160 },
+              "url": { "type": "string", "maxLength": 65000 },
+              "thumbUrl": { "type": "string", "maxLength": 65000 },
+              "approved": { "type": "boolean" },
+              "sourceType": { "type": "string", "maxLength": 24 }
+            },
+            "required": ["id", "angleKey", "label", "url", "approved"]
+          }
+        },
+        "variants": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "maxLength": 80 },
+              "sku": { "type": "string", "maxLength": 60 },
+              "label": { "type": "string", "maxLength": 240 },
+              "color": { "type": "string", "maxLength": 120 },
+              "size": { "type": "string", "maxLength": 80 },
+              "ram": { "type": "string", "maxLength": 32 },
+              "storage": { "type": "string", "maxLength": 32 },
+              "material": { "type": "string", "maxLength": 120 },
+              "weight": { "type": "string", "maxLength": 80 },
+              "purchaseRate": { "type": "number" },
+              "saleRate": { "type": "number" },
+              "basePrice": { "type": "number" },
+              "gstAmount": { "type": "number" },
+              "finalPrice": { "type": "number" },
+              "stock": { "type": "number" },
+              "photoUrl": { "type": "string", "maxLength": 65000 },
+              "photoUrls": {
+                "type": "array",
+                "maxItems": 6,
+                "items": { "type": "string", "maxLength": 65000 }
+              }
+            },
+            "required": ["id", "label", "saleRate", "basePrice", "gstAmount", "finalPrice", "stock"]
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "shopId", "ownerUid", "type", "name", "company", "unit", "purchaseRate", "saleRate", "stock", "gstPercent", "listed", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Real-time construction material order with GST, delivery charge, payment status, and live delivery GPS.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "customerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "retailerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "shopId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "shopDistanceKm": {
+          "type": "number"
+        },
+        "shopRating": {
+          "type": "number"
+        },
+        "customerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "projectName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "customerLat": {
+          "type": "number"
+        },
+        "customerLng": {
+          "type": "number"
+        },
+        "shopLat": {
+          "type": "number"
+        },
+        "shopLng": {
+          "type": "number"
+        },
+        "orderNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "deliveryMode": {
+          "type": "string",
+          "enum": ["standard", "self-pickup"],
+          "maxLength": 20
+        },
+        "items": {
+          "type": "array"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "gstAmount": {
+          "type": "number"
+        },
+        "taxType": {
+          "type": "string",
+          "enum": ["CGST_SGST", "IGST"],
+          "maxLength": 16
+        },
+        "cgstAmount": {
+          "type": "number"
+        },
+        "sgstAmount": {
+          "type": "number"
+        },
+        "igstAmount": {
+          "type": "number"
+        },
+        "sellerState": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "buyerState": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "placeOfSupplyState": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isInterState": {
+          "type": "boolean"
+        },
+        "deliveryCharge": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["stripe", "cod"],
+          "maxLength": 20
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["paid", "pending", "cod_due", "refunded"],
+          "maxLength": 20
+        },
+        "paymentSessionId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending Acceptance", "Order Placed", "Accepted by Retailer", "Material Ready", "Out for Delivery", "Delivered", "Cancelled", "Rejected"],
+          "maxLength": 32
+        },
+        "deliveryPartnerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "deliveryPartnerPhone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "vehicleNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "liveDeliveryLat": {
+          "type": "number"
+        },
+        "liveDeliveryLng": {
+          "type": "number"
+        },
+        "liveTrackingActive": {
+          "type": "boolean"
+        },
+        "timeline": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "customerUid", "retailerUid", "shopId", "shopName", "shopDistanceKm", "customerName", "projectName", "deliveryAddress", "customerLat", "customerLng", "shopLat", "shopLng", "deliveryMode", "items", "subtotal", "gstAmount", "deliveryCharge", "totalAmount", "paymentMethod", "paymentStatus", "status", "deliveryPartnerName", "deliveryPartnerPhone", "vehicleNumber", "liveTrackingActive", "timeline", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time order alert for retailers and customers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "recipientUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "senderUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "orderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "shopId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "enum": ["new_order", "status_update", "payment", "kyc", "complaint", "registration", "subscription", "test_push"],
+          "maxLength": 24
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "recipientUid", "senderUid", "orderId", "shopId", "title", "body", "type", "read", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Customer construction site project.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "In Progress", "Completed"],
+          "maxLength": 24
+        },
+        "customerName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "areaSqFt": {
+          "type": "number"
+        },
+        "floors": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "artworkType": {
+          "type": "string",
+          "enum": ["dream-home", "shop-construction"],
+          "maxLength": 30
+        },
+        "cementBags": {
+          "type": "number"
+        },
+        "bricksPcs": {
+          "type": "number"
+        },
+        "steelTons": {
+          "type": "number"
+        },
+        "estimatedBudget": {
+          "type": "number"
+        },
+        "progressPercent": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "title", "status", "customerName", "address", "areaSqFt", "floors", "startDate", "artworkType", "cementBags", "bricksPcs", "steelTons", "estimatedBudget", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Financial ledger record for customer or retailer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "ownerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "retailer"],
+          "maxLength": 16
+        },
+        "orderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "amount": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["credit", "debit"],
+          "maxLength": 12
+        },
+        "category": {
+          "type": "string",
+          "enum": ["order", "platform", "rental", "refund", "payout"],
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "role", "title", "date", "amount", "type", "category", "createdAt"]
+    },
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Trusted administrator UIDs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Distributor": {
+      "title": "Distributor",
+      "description": "District & category-matched wholesale distributor account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "companyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "mobile": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 120 },
+        "state": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tehsil": { "type": "string", "maxLength": 80 },
+        "villageLocality": { "type": "string", "maxLength": 80 },
+        "town": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "officeAddress": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "pincode": { "type": "string", "maxLength": 12 },
+        "country": { "type": "string", "maxLength": 60 },
+        "gstNumber": { "type": "string", "maxLength": 20 },
+        "categories": { "type": "array" },
+        "categoryLabels": { "type": "array" },
+        "photoUrl": { "type": "string", "maxLength": 65000 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "locationSource": { "type": "string", "enum": ["gps", "map-pin", "geocoded-address", "pincode-centroid"], "maxLength": 24 },
+        "verified": { "type": "boolean" },
+        "kycStatus": { "type": "string", "enum": ["verified", "pending", "rejected"], "maxLength": 16 },
+        "active": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "deactivated", "suspended"], "maxLength": 20 },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "fullName", "companyName", "mobile", "state", "district", "officeAddress", "pincode", "categories", "verified", "kycStatus", "active", "createdAt", "updatedAt"]
+    },
+    "DistributorProduct": {
+      "title": "DistributorProduct",
+      "description": "Wholesale catalog item sold by a distributor to matching retailers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "distributorId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "categoryId": { "type": "string", "maxLength": 60 },
+        "categoryLabel": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "brand": { "type": "string", "maxLength": 160 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "barcodeFormat": { "type": "string", "maxLength": 48 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "minOrderQty": { "type": "number" },
+        "wholesalePrice": { "type": "number" },
+        "basePrice": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "finalPrice": { "type": "number" },
+        "gstMode": { "type": "string", "enum": ["exclusive", "inclusive"], "maxLength": 16 },
+        "gstInclusive": { "type": "boolean" },
+        "gstClassification": { "type": "string", "maxLength": 200 },
+        "hsnCode": { "type": "string", "maxLength": 16 },
+        "stock": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "photoUrl": { "type": "string", "maxLength": 65000 },
+        "photoUrls": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "maxLength": 65000
+          }
+        },
+        "bgMode": {
+          "type": "string",
+          "enum": ["white", "transparent", "original"],
+          "maxLength": 16
+        },
+        "aiPhotoshootUsed": { "type": "boolean" },
+        "photoshootStatus": {
+          "type": "string",
+          "enum": ["none", "studio-enhanced", "ai-generated"],
+          "maxLength": 24
+        },
+        "listed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "distributorId", "ownerUid", "categoryId", "categoryLabel", "name", "unit", "wholesalePrice", "stock", "gstPercent", "listed", "createdAt", "updatedAt"]
+    },
+    "WholesaleOrder": {
+      "title": "WholesaleOrder",
+      "description": "B2B wholesale order placed by a retailer to a matching district distributor.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "retailerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "shopId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "shopName": { "type": "string", "maxLength": 120 },
+        "shopOwnerName": { "type": "string", "maxLength": 100 },
+        "shopCategory": { "type": "string", "maxLength": 100 },
+        "retailerPhone": { "type": "string", "maxLength": 24 },
+        "distributorId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "distributorOwnerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "distributorCompanyName": { "type": "string", "maxLength": 120 },
+        "distributorName": { "type": "string", "maxLength": 100 },
+        "distributorPhone": { "type": "string", "maxLength": 24 },
+        "state": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "deliveryAddress": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "orderNote": { "type": "string", "maxLength": 400 },
+        "dispatchNote": { "type": "string", "maxLength": 400 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "taxType": { "type": "string", "enum": ["CGST_SGST", "IGST"], "maxLength": 16 },
+        "cgstAmount": { "type": "number" },
+        "sgstAmount": { "type": "number" },
+        "igstAmount": { "type": "number" },
+        "sellerState": { "type": "string", "maxLength": 80 },
+        "buyerState": { "type": "string", "maxLength": 80 },
+        "placeOfSupplyState": { "type": "string", "maxLength": 80 },
+        "isInterState": { "type": "boolean" },
+        "retailerGstin": { "type": "string", "maxLength": 20 },
+        "distributorGstin": { "type": "string", "maxLength": 20 },
+        "totalAmount": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["New Order", "Accepted", "Processing", "Dispatched", "Completed", "Rejected"],
+          "maxLength": 24
+        },
+        "timeline": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "retailerUid", "shopId", "shopName", "shopOwnerName", "shopCategory", "retailerPhone", "distributorId", "distributorOwnerUid", "distributorCompanyName", "distributorName", "distributorPhone", "state", "district", "deliveryAddress", "items", "subtotal", "gstAmount", "totalAmount", "status", "timeline", "createdAt", "updatedAt"]
+    },
+    "RetailerSubscription": {
+      "title": "RetailerSubscription",
+      "description": "Monthly Rs 199 retailer subscription billing status tracked by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "shopId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "shopName": { "type": "string", "maxLength": 120 },
+        "retailerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "mobile": { "type": "string", "maxLength": 24 },
+        "planAmount": { "type": "number" },
+        "billingMonth": { "type": "string", "pattern": "^\\d{4}-\\d{2}$", "maxLength": 12 },
+        "status": { "type": "string", "enum": ["active", "due", "paused"], "maxLength": 16 },
+        "paymentMode": { "type": "string", "enum": ["upi", "online", "cash", "manual"], "maxLength": 16 },
+        "paidAtLabel": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 300 },
+        "updatedByAdminUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "shopName", "retailerUid", "ownerName", "planAmount", "billingMonth", "status", "paymentMode", "createdAt", "updatedAt"]
+    },
+    "CustomerComplaint": {
+      "title": "CustomerComplaint",
+      "description": "Customer or retailer support complaint routed to Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "userUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "userRole": { "type": "string", "enum": ["customer", "retailer", "distributor"], "maxLength": 20 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userPhone": { "type": "string", "maxLength": 24 },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "shopName": { "type": "string", "maxLength": 120 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["order", "payment", "quality", "delivery", "account", "other"], "maxLength": 24 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["open", "in_review", "resolved"], "maxLength": 20 },
+        "adminResponse": { "type": "string", "maxLength": 500 },
+        "resolvedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userUid", "userRole", "userName", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable audit log of every administrative action performed in OPM MART.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "adminUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "adminEmail": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["shop", "user", "distributor", "order", "subscription", "complaint", "system"], "maxLength": 24 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 250 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "adminUid", "adminEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Registered Firebase Cloud Messaging push device token scoped per user UID and role.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["customer", "retailer", "distributor", "admin"], "maxLength": 16 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 120 },
+        "token": { "type": "string", "minLength": 20, "maxLength": 512 },
+        "platform": { "type": "string", "enum": ["android-web", "android-pwa", "web", "ios-web"], "maxLength": 20 },
+        "userAgent": { "type": "string", "maxLength": 240 },
+        "active": { "type": "boolean" },
+        "lastRefreshedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "role", "token", "platform", "active", "lastRefreshedAt", "createdAt", "updatedAt"]
+    },
+    "BarcodeLink": {
+      "title": "BarcodeLink",
+      "description": "Fast Firestore index linking product barcodes and custom SKUs to OPM MART product IDs and shops.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "productId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "shopId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "shopName": { "type": "string", "maxLength": 240 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "brand": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 48 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "barcodeNormalized": { "type": "string", "maxLength": 64 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "skuNormalized": { "type": "string", "maxLength": 64 },
+        "barcodeFormat": { "type": "string", "maxLength": 48 },
+        "mrp": { "type": "number" },
+        "saleRate": { "type": "number" },
+        "photoUrl": { "type": "string", "maxLength": 65000 },
+        "listed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "shopId", "ownerUid", "productName", "listed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user accounts and location/role preferences."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Registered retailer storefronts and distance-based delivery fare slabs."
+    },
+    "/shops/{shopId}/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/Material" },
+      "description": "Material catalog items managed by the shop owner."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Real-time customer-to-retailer orders with GST, payment status, and live delivery GPS."
+    },
+    "/distributors/{distributorId}": {
+      "schema": { "$ref": "#/entities/Distributor" },
+      "description": "Registered wholesale distributors matched by state, district, and business categories."
+    },
+    "/distributors/{distributorId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/DistributorProduct" },
+      "description": "Wholesale catalog products managed by the distributor owner."
+    },
+    "/wholesaleOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/WholesaleOrder" },
+      "description": "Retailer-to-Distributor B2B wholesale orders."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Real-time notifications sent on order placement and status transitions."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Owner-scoped customer and retailer construction site projects."
+    },
+    "/walletTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Wallet ledger transactions scoped to ownerUid."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Trusted administrator records."
+    },
+    "/retailerSubscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/RetailerSubscription" },
+      "description": "Monthly Rs 199 retailer subscriptions managed by Admin."
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/CustomerComplaint" },
+      "description": "Support complaints submitted by customers/retailers for Admin resolution."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable admin action audit trail."
+    },
+    "/fcmTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Private FCM push registration tokens per authenticated user and role."
+    },
+    "/barcodeLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/BarcodeLink" },
+      "description": "Indexed barcode and custom SKU links to OPM MART Firebase product IDs and shops."
+    }
+  }
+}

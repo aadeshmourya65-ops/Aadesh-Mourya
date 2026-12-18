@@ -1,0 +1,8 @@
+{
+  "name": "OPM Mart",
+  "description": "India's B2B & Retail Construction Material Marketplace — Build, Buy & Grow. Connect with verified nearby building material retailers, manage construction projects, book transport rentals, and track deliveries.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

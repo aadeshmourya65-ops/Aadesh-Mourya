@@ -1,0 +1,262 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html, body {
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #F7FAFF;
+    color: #172B4D;
+  }
+
+  button, a, input, select, textarea {
+    touch-action: manipulation;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 210px;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.4);
+}
+
+/* OPM MART Premium 3D Splash Screen (GPU compositor-only properties for 60fps Android performance) */
+.opm-splash-root {
+  background: radial-gradient(circle at 50% 42%, #1339a8 0%, #0a1f6e 48%, #050d33 100%);
+  opacity: 1;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.opm-splash-exit {
+  opacity: 0;
+  transform: scale(1.015);
+  pointer-events: none;
+}
+
+.opm-splash-ambient-bg {
+  background:
+    radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.16) 0%, rgba(59, 130, 246, 0.18) 32%, transparent 65%);
+}
+
+.opm-splash-blue-halo {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.36) 0%, rgba(37, 99, 235, 0.22) 45%, transparent 72%);
+  animation: opmHaloPulse 600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.opm-splash-white-halo {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(219, 234, 254, 0.24) 48%, transparent 74%);
+  animation: opmWhiteGlow 550ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.opm-splash-ring-outer {
+  border: 1.5px solid transparent;
+  border-top-color: rgba(255, 255, 255, 0.85);
+  border-right-color: rgba(96, 165, 250, 0.65);
+  border-bottom-color: rgba(255, 255, 255, 0.2);
+  animation: opmOrbitSpin 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.opm-splash-ring-inner {
+  border: 1px solid transparent;
+  border-left-color: rgba(147, 197, 253, 0.75);
+  border-bottom-color: rgba(255, 255, 255, 0.7);
+  animation: opmOrbitCounter 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.opm-splash-logo-3d {
+  animation: opmLogoReveal3d 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.opm-splash-title {
+  opacity: 0;
+  animation: opmFadeSlideUp 260ms cubic-bezier(0.16, 1, 0.3, 1) 80ms forwards;
+  will-change: transform, opacity;
+}
+
+.opm-splash-tagline {
+  opacity: 0;
+  animation: opmFadeSlideUp 260ms cubic-bezier(0.16, 1, 0.3, 1) 130ms forwards;
+  will-change: transform, opacity;
+}
+
+.opm-splash-loader-wrap {
+  opacity: 0;
+  animation: opmFadeInOnly 200ms ease-out 140ms forwards;
+}
+
+.opm-splash-loader-bar {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.25) 0%, #93c5fd 35%, #ffffff 65%, #38bdf8 100%);
+  transform-origin: left center;
+  transform: scaleX(0.08);
+  animation: opmProgressFill 520ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+  will-change: transform;
+}
+
+@keyframes opmLogoReveal3d {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) translate3d(0, 20px, -60px) scale(0.68) rotateY(-24deg) rotateX(14deg) rotateZ(-6deg);
+  }
+  58% {
+    opacity: 1;
+    transform: perspective(900px) translate3d(0, -3px, 14px) scale(1.04) rotateY(5deg) rotateX(-3deg) rotateZ(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) translate3d(0, 0, 0) scale(1) rotateY(0deg) rotateX(0deg) rotateZ(0deg);
+  }
+}
+
+@keyframes opmHaloPulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+}
+
+@keyframes opmWhiteGlow {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+}
+
+@keyframes opmOrbitSpin {
+  0% {
+    opacity: 0;
+    transform: scale(0.75) rotate(-75deg);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0.55;
+    transform: scale(1.02) rotate(135deg);
+  }
+}
+
+@keyframes opmOrbitCounter {
+  0% {
+    opacity: 0;
+    transform: scale(0.8) rotate(60deg);
+  }
+  35% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0.45;
+    transform: scale(1) rotate(-110deg);
+  }
+}
+
+@keyframes opmFadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes opmFadeInOnly {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes opmProgressFill {
+  0% {
+    transform: scaleX(0.06);
+  }
+  60% {
+    transform: scaleX(0.74);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opm-splash-logo-3d,
+  .opm-splash-title,
+  .opm-splash-tagline,
+  .opm-splash-blue-halo,
+  .opm-splash-white-halo,
+  .opm-splash-ring-outer,
+  .opm-splash-ring-inner,
+  .opm-splash-loader-wrap,
+  .opm-splash-loader-bar {
+    animation: opmFadeInOnly 250ms ease-out forwards !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+

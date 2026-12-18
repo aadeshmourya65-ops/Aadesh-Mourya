@@ -1,0 +1,138 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global Safety Net: Default Deny Everything
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // --- Authentication & Role Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticatedUser() {
+      return isSignedIn() && (
+        !('firebase' in request.auth.token) ||
+        !('sign_in_provider' in request.auth.token.firebase) ||
+        request.auth.token.firebase.sign_in_provider != 'anonymous'
+      );
+    }
+
+    function isAdmin() {
+      return isAuthenticatedUser()
+        && ('email_verified' in request.auth.token)
+        && request.auth.token.email_verified == true
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'aadeshmourya65@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType != null
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // --- 1. User Profile Photos (Customer, Retailer, Distributor, Admin — Owner or Admin only) ---
+    match /users/{userId}/{fileName} {
+      allow read: if isValidId(userId)
+        && isAuthenticatedUser()
+        && (request.auth.uid == userId || isAdmin());
+      allow write: if isValidId(userId)
+        && isAuthenticatedUser()
+        && isValidImageUpload()
+        && (request.auth.uid == userId || isAdmin());
+      allow delete: if isValidId(userId)
+        && isAuthenticatedUser()
+        && (request.auth.uid == userId || isAdmin());
+    }
+
+    // --- 2. Customer Scoped Account / Order / Support Images (Owner or Admin only) ---
+    match /customers/{userId}/{folder}/{fileName} {
+      allow read: if isValidId(userId) && isValidId(folder) && isAuthenticatedUser();
+      allow write: if isValidId(userId)
+        && isValidId(folder)
+        && isAuthenticatedUser()
+        && isValidImageUpload()
+        && (request.auth.uid == userId || isAdmin());
+      allow delete: if isValidId(userId)
+        && isValidId(folder)
+        && isAuthenticatedUser()
+        && (request.auth.uid == userId || isAdmin());
+    }
+
+    // --- 3. Retailer Shop Product Photos (1 to 12 photos per SKU + Variants) ---
+    match /shops/{shopId}/materials/{ownerUid}/{materialId}/{fileName} {
+      allow read: if isValidId(shopId)
+        && isValidId(ownerUid)
+        && isValidId(materialId)
+        && isAuthenticatedUser();
+      allow write: if isValidId(shopId)
+        && isValidId(ownerUid)
+        && isValidId(materialId)
+        && isAuthenticatedUser()
+        && isValidImageUpload()
+        && (request.auth.uid == ownerUid || isAdmin());
+      allow delete: if isValidId(shopId)
+        && isValidId(ownerUid)
+        && isValidId(materialId)
+        && isAuthenticatedUser()
+        && (request.auth.uid == ownerUid || isAdmin());
+    }
+
+    // --- 4. Retailer Shop Profile & Owner Photos ---
+    match /shops/{shopId}/profile/{ownerUid}/{fileName} {
+      allow read: if isValidId(shopId) && isValidId(ownerUid) && isAuthenticatedUser();
+      allow write: if isValidId(shopId)
+        && isValidId(ownerUid)
+        && isAuthenticatedUser()
+        && isValidImageUpload()
+        && (request.auth.uid == ownerUid || isAdmin());
+      allow delete: if isValidId(shopId)
+        && isValidId(ownerUid)
+        && isAuthenticatedUser()
+        && (request.auth.uid == ownerUid || isAdmin());
+    }
+
+    // --- 5. Distributor Wholesale Product Catalog Photos ---
+    match /distributors/{distributorId}/products/{ownerUid}/{productId}/{fileName} {
+      allow read: if isValidId(distributorId)
+        && isValidId(ownerUid)
+        && isValidId(productId)
+        && isAuthenticatedUser();
+      allow write: if isValidId(distributorId)
+        && isValidId(ownerUid)
+        && isValidId(productId)
+        && isAuthenticatedUser()
+        && isValidImageUpload()
+        && (request.auth.uid == ownerUid || isAdmin());
+      allow delete: if isValidId(distributorId)
+        && isValidId(ownerUid)
+        && isValidId(productId)
+        && isAuthenticatedUser()
+        && (request.auth.uid == ownerUid || isAdmin());
+    }
+
+    // --- 6. Distributor Company / Owner Profile Photos ---
+    match /distributors/{distributorId}/profile/{ownerUid}/{fileName} {
+      allow read: if isValidId(distributorId) && isValidId(ownerUid) && isAuthenticatedUser();
+      allow write: if isValidId(distributorId)
+        && isValidId(ownerUid)
+        && isAuthenticatedUser()
+        && isValidImageUpload()
+        && (request.auth.uid == ownerUid || isAdmin());
+      allow delete: if isValidId(distributorId)
+        && isValidId(ownerUid)
+        && isAuthenticatedUser()
+        && (request.auth.uid == ownerUid || isAdmin());
+    }
+  }
+}

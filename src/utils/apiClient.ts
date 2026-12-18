@@ -1,0 +1,194 @@
+export interface SafeParsedJsonResponse<T> {
+  data: T | null;
+  rawText: string;
+  isJson: boolean;
+  parseError?: string;
+}
+
+export interface ApiJsonFetchResult<T> {
+  res: Response;
+  data: T;
+  rawText: string;
+  isJson: boolean;
+}
+
+function sanitizeBaseUrl(rawValue: unknown): string {
+  const raw = String(rawValue ?? '')
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/api$/i, '');
+  if (!raw || /^(?:my_|your_|replace_|todo)/i.test(raw)) return '';
+  if (!/^https?:\/\//i.test(raw)) return '';
+  return raw;
+}
+
+export function getApiBaseUrl(): string {
+  const viteEnv =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env as Record<string, unknown>)
+      : {};
+  return sanitizeBaseUrl(viteEnv.VITE_API_BASE_URL);
+}
+
+export function resolveApiUrl(path: string, baseUrlOverride?: string): string {
+  const trimmed = String(path || '').trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const base =
+    typeof baseUrlOverride === 'string' ? sanitizeBaseUrl(baseUrlOverride) : getApiBaseUrl();
+  return base ? `${base}${normalizedPath}` : normalizedPath;
+}
+
+export async function parseJsonResponseSafely<T = Record<string, unknown>>(
+  res: Response
+): Promise<SafeParsedJsonResponse<T>> {
+  const rawText = await res.text().catch(() => '');
+  const contentType = (res.headers?.get?.('content-type') || '').toLowerCase();
+  const stripped = rawText
+    .replace(/^\uFEFF/, '')
+    .replace(/^\)\]\}'\r?\n/, '')
+    .trim();
+
+  if (!stripped) {
+    return {
+      data: null,
+      rawText,
+      isJson: contentType.includes('application/json') || contentType.includes('+json'),
+    };
+  }
+
+  const looksLikeJson =
+    contentType.includes('application/json') ||
+    contentType.includes('+json') ||
+    stripped.startsWith('{') ||
+    stripped.startsWith('[');
+
+  if (!looksLikeJson) {
+    return {
+      data: null,
+      rawText,
+      isJson: false,
+    };
+  }
+
+  try {
+    const parsed = JSON.parse(stripped) as T;
+    return {
+      data: parsed,
+      rawText,
+      isJson: true,
+    };
+  } catch (err) {
+    return {
+      data: null,
+      rawText,
+      isJson: false,
+      parseError: err instanceof Error ? err.message : 'Invalid JSON syntax',
+    };
+  }
+}
+
+export function extractNonJsonErrorMessage(status: number, rawText: string): string {
+  const trimmed = String(rawText || '').trim();
+  const lower = trimmed.toLowerCase();
+
+  if (
+    lower.includes('__cookie_check') ||
+    lower.includes('user_auth_verification') ||
+    lower.includes('accounts.google.com')
+  ) {
+    return 'Session verification expired. Please reload the page to reconnect to OPM MART.';
+  }
+
+  if (status === 413 || lower.includes('payload too large') || lower.includes('entity too large')) {
+    return 'Uploaded photos exceeded server limit (413). Please try fewer or smaller photos.';
+  }
+
+  if (status === 429 || lower.includes('too many requests')) {
+    return 'Server is receiving too many requests (429). Please wait a moment and try again.';
+  }
+
+  if (status === 404 || lower.includes('cannot get ') || lower.includes('cannot post ')) {
+    return 'Requested API endpoint was not found (404). Please refresh and try again.';
+  }
+
+  if (status === 502 || status === 503 || status === 504) {
+    return `OPM MART backend service is temporarily unavailable (${status}). Please try again.`;
+  }
+
+  if (lower.startsWith('<!doctype') || lower.startsWith('<html') || /<[a-z][\s\S]*>/i.test(trimmed)) {
+    return status >= 400
+      ? `Server returned an unexpected HTML error (${status}). Please reload and try again.`
+      : 'Server returned an unexpected HTML/proxy response. Please reload and try again.';
+  }
+
+  if (trimmed.length > 0 && trimmed.length <= 180) {
+    return status >= 400 ? `${trimmed} (HTTP ${status})` : trimmed;
+  }
+
+  return status >= 400
+    ? `Request failed (${status}). Please try again.`
+    : 'Server returned an unexpected non-JSON response. Please try again.';
+}
+
+export async function fetchApiJson<T = Record<string, unknown>>(
+  path: string,
+  init: RequestInit & { timeoutMs?: number } = {}
+): Promise<ApiJsonFetchResult<T>> {
+  const { timeoutMs, signal: externalSignal, ...restInit } = init;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  const timer =
+    typeof timeoutMs === 'number' && timeoutMs > 0
+      ? globalThis.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  try {
+    const res = await fetch(resolveApiUrl(path), {
+      cache: 'no-store',
+      ...restInit,
+      signal: controller.signal,
+    });
+    const parsed = await parseJsonResponseSafely<T>(res);
+
+    if (!parsed.isJson) {
+      throw new Error(extractNonJsonErrorMessage(res.status, parsed.rawText));
+    }
+
+    return {
+      res,
+      data: (parsed.data ?? {}) as T,
+      rawText: parsed.rawText,
+      isJson: true,
+    };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      if (externalSignal?.aborted && !timedOut) {
+        throw err;
+      }
+      throw new Error('Network request timed out. Please check your connection and try again.');
+    }
+    throw err;
+  } finally {
+    if (timer !== null) {
+      globalThis.clearTimeout(timer);
+    }
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}

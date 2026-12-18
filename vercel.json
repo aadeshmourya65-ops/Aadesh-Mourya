@@ -1,0 +1,39 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "vite build && node scripts/build-vercel-api.mjs",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 60,
+      "memory": 1024,
+      "includeFiles": "{api/index.cjs,api/_app.cjs,firebase-applet-config.json}",
+      "excludeFiles": "{node_modules/@imgly/**,node_modules/onnxruntime-node/**,node_modules/vite/**,dist/**,public/**,dev-dist/**}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api",
+      "destination": "/api/index.ts?__opm_path="
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.ts?__opm_path=$1"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(sw\\.js|registerSW\\.js|firebase-messaging-sw\\.js|index\\.html)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate"
+        }
+      ]
+    }
+  ]
+}
