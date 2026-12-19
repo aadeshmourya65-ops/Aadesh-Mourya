@@ -302,22 +302,34 @@ export async function fetchServerHealthSnapshot(
 
   const req = (async (): Promise<ServerHealthSnapshot> => {
     try {
-      const { res, data: payload } = await fetchApiJson<ServerHealthSnapshot>('/api/health', {
-        method: 'GET',
-        cache: 'no-store',
+      const { res, data } = await fetchApiJson<ServerHealthSnapshot>('/api/health', {
         timeoutMs,
       });
-      if (!res.ok) {
-        throw new Error(`Server health check returned ${res.status}`);
+      if (res.ok && data && typeof data === 'object') {
+        const snap: ServerHealthSnapshot = {
+          ok: Boolean(data.ok),
+          stripeConfigured: Boolean(data.stripeConfigured),
+          googleMapsConfigured: Boolean(data.googleMapsConfigured),
+          geoapifyConfigured: Boolean(data.geoapifyConfigured),
+          aiConfigured: Boolean(data.aiConfigured),
+        };
+        cachedHealthSnapshot = { data: snap, expiresAt: Date.now() + 60_000 };
+        return snap;
       }
-      if (payload?.ok !== true) {
-        throw new Error('Server health check did not confirm ok status.');
-      }
-      cachedHealthSnapshot = { data: payload, expiresAt: Date.now() + 60_000 };
-      return payload;
+    } catch {
+      // Backend API unreachable or static-only host; degrade gracefully to Firebase Web SDK features
     } finally {
       inFlightHealthRequest = null;
     }
+    const fallback: ServerHealthSnapshot = {
+      ok: false,
+      stripeConfigured: false,
+      googleMapsConfigured: false,
+      geoapifyConfigured: false,
+      aiConfigured: false,
+    };
+    cachedHealthSnapshot = { data: fallback, expiresAt: Date.now() + 15_000 };
+    return fallback;
   })();
 
   inFlightHealthRequest = req;
@@ -442,8 +454,25 @@ export async function verifyFirebaseConnection(
             throw probeErr;
           }
         }
-      } else if (typeof fetch === 'function') {
-        await fetchServerHealthSnapshot(timeoutMs);
+      } else {
+        // Direct Firestore Web SDK reachability probe (no /api/health call).
+        // permission-denied proves Firestore responded online and enforced rules.
+        try {
+          await withTimeout(
+            getDocFromServer(doc(db, 'test', 'connection')),
+            timeoutMs,
+            'Firebase Firestore server connection timed out.',
+            'deadline-exceeded'
+          );
+        } catch (probeErr) {
+          const probeCode = extractFirestoreErrorCode(probeErr);
+          const probeMsg = probeErr instanceof Error ? probeErr.message.toLowerCase() : '';
+          if (probeCode === 'permission-denied' || probeMsg.includes('missing or insufficient permissions')) {
+            // Reachable — Firestore actively enforced security rules for signed-out probe
+          } else {
+            throw probeErr;
+          }
+        }
       }
 
       const okState: FirebaseConnectionState = {

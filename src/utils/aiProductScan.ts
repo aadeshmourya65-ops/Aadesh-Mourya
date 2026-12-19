@@ -1,9 +1,9 @@
 import { getAuthHeader } from '../lib/firebase';
 import {
   MAX_PRODUCT_PHOTOS,
+  sanitizeAiExtractedProduct,
   type SanitizedAiProductResult,
   type VisionLightingAnalysis,
-  sanitizeAiExtractedProduct,
 } from './universalProductCategory';
 import { fetchApiJson } from './apiClient';
 
@@ -169,57 +169,96 @@ export async function lookupBarcodeCatalog(
   shopCategoryHint?: string,
   barcodeFormat?: string
 ): Promise<BarcodeCatalogLookupResult> {
-  const authHeaders = await getAuthHeader();
-  if (!authHeaders.Authorization) {
-    throw new Error('Please sign in to look up products by barcode.');
+  const cleanCode = barcode.trim().replace(/\s+/g, '').slice(0, 64);
+  if (!cleanCode) {
+    throw new Error('Please enter or scan a valid barcode.');
   }
 
-  const { res, data: payload } = await fetchApiJson<
-    Partial<BarcodeCatalogLookupResult> & { error?: string }
-  >('/api/products/barcode-lookup', {
-    method: 'POST',
-    headers: {
-      ...authHeaders,
-      'Content-Type': 'application/json',
-    },
-    timeoutMs: 12000,
-    body: JSON.stringify({
-      barcode: barcode.trim().slice(0, 64),
-      shopCategoryHint: (shopCategoryHint || '').slice(0, 100),
-      ...(barcodeFormat ? { barcodeFormat: barcodeFormat.slice(0, 32) } : {}),
-    }),
-  });
+  const format = barcodeFormat || (/^\d{13}$/.test(cleanCode) ? 'EAN-13' : /^\d{8}$/.test(cleanCode) ? 'EAN-8' : 'Code-128 / SKU');
+  const endpoints: Array<{ source: string; baseUrl: string }> = [
+    { source: 'open-food-facts', baseUrl: 'https://world.openfoodfacts.org' },
+    { source: 'open-beauty-facts', baseUrl: 'https://world.openbeautyfacts.org' },
+    { source: 'open-products-facts', baseUrl: 'https://world.openproductsfacts.org' },
+  ];
 
-  if (!res.ok && !payload.message) {
-    throw new Error(payload.error || `Barcode lookup failed (${res.status}).`);
+  interface OpenFactsProduct {
+    product_name?: string;
+    product_name_en?: string;
+    brands?: string;
+    quantity?: string;
+    categories?: string;
+    generic_name?: string;
+    image_front_url?: string;
+    image_url?: string;
+  }
+
+  for (const ep of endpoints) {
+    const controller = new AbortController();
+    const timer = globalThis.setTimeout(() => controller.abort(), 7000);
+    try {
+      const res = await fetch(
+        `${ep.baseUrl}/api/v2/product/${encodeURIComponent(cleanCode)}.json?fields=product_name,product_name_en,brands,quantity,categories,generic_name,image_front_url,image_url`,
+        { signal: controller.signal, headers: { Accept: 'application/json' } }
+      );
+      if (!res.ok) continue;
+      const data = (await res.json()) as { status?: number; product?: OpenFactsProduct };
+      const p = data.product;
+      const name = String(p?.product_name_en || p?.product_name || '').trim();
+      if (data.status === 1 && name) {
+        const rawQty = String(p?.quantity || '1 pcs').trim();
+        const unitMatch = rawQty.match(/(\d+(?:\.\d+)?)\s*(kg|g|gm|l|ltr|ml|pcs|pack|bag|box)/i);
+        const unit = unitMatch ? `${unitMatch[1]} ${unitMatch[2]}` : rawQty || '1 pcs';
+        const brand = String(p?.brands || '').split(',')[0]?.trim() || 'Generic';
+        const category = String(p?.categories || shopCategoryHint || 'General Store')
+          .split(',')[0]
+          ?.trim() || 'General Store';
+        return {
+          found: true,
+          barcode: cleanCode,
+          format,
+          source: ep.source,
+          message: `Matched directly from ${ep.source.replace(/-/g, ' ')}.`,
+          product: {
+            barcode: cleanCode,
+            format,
+            productName: name,
+            brand,
+            category,
+            subcategory: String(p?.categories || '').split(',')[1]?.trim() || '',
+            model: '',
+            colour: '',
+            material: '',
+            sizeOrVariant: rawQty,
+            weight: rawQty,
+            quantity: '1',
+            unit,
+            packagingDetails: '',
+            additionalInfo: `Source: ${ep.source}`,
+            description: String(p?.generic_name || `${name} by ${brand} (${rawQty}).`).trim(),
+            features: [brand, rawQty, category].filter(Boolean),
+            imageUrl: p?.image_front_url || p?.image_url || undefined,
+          },
+        };
+      }
+    } catch {
+      // Try next public catalog source
+    } finally {
+      globalThis.clearTimeout(timer);
+    }
   }
 
   return {
-    found: Boolean(payload.found),
-    barcode: String(payload.barcode || barcode.trim()),
-    format: String(payload.format || barcodeFormat || 'Code-128 / SKU'),
-    source: String(payload.source || 'not-found'),
-    message:
-      payload.message ||
-      (payload.found
-        ? 'Product matched in catalog.'
-        : 'No product found for this barcode. Try Photo + AI Auto Fill or Manual Entry.'),
-    product: payload.product,
+    found: false,
+    barcode: cleanCode,
+    format,
+    source: 'not-found',
+    message: 'No product found for this barcode in public catalogs. Try Manual Entry.',
   };
-}
-
-function isRetryableBgEnhanceFailure(status: number | null, err: unknown): boolean {
-  if (err instanceof DOMException && err.name === 'AbortError') return false;
-  if (status !== null) {
-    return status === 408 || status === 429 || status >= 500;
-  }
-  return true;
 }
 
 interface BgEnhanceServerPayload {
   enhancedBase64?: string;
   cutoutPngBase64?: string;
-  mimeType?: string;
   width?: number;
   height?: number;
   originalBytes?: number;
@@ -250,7 +289,6 @@ export async function removeBackgroundAndEnhanceViaServer(
     throw new Error('Please sign in to remove background and enhance photos.');
   }
 
-  // Upload crisp HD source (up to 1400px JPEG) so server neural segmentation + Sharp WebP retains sharp logos & texture
   const prepared = await prepareImageForAiVision(file, 1400, 0.9);
   const maxRetries = Math.max(0, Math.min(3, options?.maxRetries ?? 2));
   let lastError: Error | null = null;
@@ -292,18 +330,17 @@ export async function removeBackgroundAndEnhanceViaServer(
         }
       );
       responseStatus = response.status;
-
       if (response.ok && parsed.enhancedBase64) {
         payload = parsed;
         lastError = null;
         break;
       }
-
       const msg =
         parsed.error ||
         `Background removal failed (HTTP ${response.status}). You can keep the original or retry.`;
       lastError = new Error(msg);
-      if (attempt < maxRetries && isRetryableBgEnhanceFailure(responseStatus, null)) {
+      const retryable = responseStatus === 408 || responseStatus === 429 || responseStatus >= 500;
+      if (attempt < maxRetries && retryable) {
         await new Promise((resolve) => window.setTimeout(resolve, 650 * (attempt + 1)));
         continue;
       }
@@ -312,16 +349,15 @@ export async function removeBackgroundAndEnhanceViaServer(
       const timedOut =
         err instanceof DOMException && err.name === 'AbortError' && !options?.signal?.aborted;
       const errObj = timedOut
-        ? new Error('Background removal request timed out on slow network. Retrying...')
+        ? new Error('Background removal request timed out. Retrying...')
         : err instanceof Error
           ? err
           : new Error('Background removal failed for this photo.');
       lastError = errObj;
-      if (
-        attempt < maxRetries &&
-        !options?.signal?.aborted &&
-        (timedOut || isRetryableBgEnhanceFailure(responseStatus, err))
-      ) {
+      const retryable =
+        timedOut ||
+        (responseStatus === null && !(err instanceof DOMException && err.name === 'AbortError'));
+      if (attempt < maxRetries && !options?.signal?.aborted && retryable) {
         await new Promise((resolve) => window.setTimeout(resolve, 650 * (attempt + 1)));
         continue;
       }
@@ -402,7 +438,9 @@ export async function batchEnhanceProductPhotos(params: {
         const res = await removeBackgroundAndEnhanceViaServer(file, {
           category: params.category,
           lighting: params.lighting,
-          includeCutout: Boolean(params.includeAllCutouts ?? true) || Boolean(params.includePrimaryCutout && idx === 0),
+          includeCutout:
+            Boolean(params.includeAllCutouts ?? true) ||
+            Boolean(params.includePrimaryCutout && idx === 0),
           subjectBounds: idx === 0 ? params.primarySubjectBounds : undefined,
           signal: params.signal,
         });

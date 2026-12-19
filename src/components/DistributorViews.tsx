@@ -7,7 +7,6 @@ import {
   suggestGstClassification,
 } from '../utils/gstCalculator';
 import { ProductGstCalculatorCard } from './ProductGstCalculatorCard';
-import { resolveApiUrl } from '../utils/apiClient';
 import { signInWithPopup } from 'firebase/auth';
 import {
   AlertTriangle,
@@ -1160,15 +1159,10 @@ const DistributorRetailersMap: React.FC<{
         : [28.367, 79.4304];
 
     const map = L.map(el, { center: initialCenter, zoom: 11, zoomControl: true });
-    const tile = geoapifyConfigured
-      ? L.tileLayer(resolveApiUrl('/api/geoapify/tile/{z}/{x}/{y}.png'), {
-          maxZoom: 19,
-          attribution: 'Powered by Geoapify | &copy; OpenStreetMap contributors',
-        })
-      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap contributors',
-        });
+    const tile = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
+    });
     tile.addTo(map);
     const grp = L.layerGroup().addTo(map);
     mapRef.current = map;

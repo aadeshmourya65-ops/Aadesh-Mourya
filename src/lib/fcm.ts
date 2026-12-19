@@ -1,7 +1,6 @@
 import type { Messaging, MessagePayload } from 'firebase/messaging';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { firebaseApp } from './firebase';
-import { fetchApiJson } from '../utils/apiClient';
 import {
   deactivateOrDeleteFcmTokenOnSignOut,
   syncDeviceTokenToServerRegistry,
@@ -20,8 +19,6 @@ const LAST_TOKEN_STORAGE_KEY_PREFIX = 'opm_fcm_last_token_v1_';
 let cachedMessaging: Messaging | null = null;
 let cachedSwRegistration: ServiceWorkerRegistration | null = null;
 let cachedToken: string | null = null;
-let runtimePublicVapidKey: string | null = null;
-let runtimePublicVapidFetched = false;
 
 function sanitizePublicVapidKey(rawValue: unknown): string {
   const raw = String(rawValue ?? '').trim();
@@ -34,32 +31,11 @@ export function getFcmVapidKey(): string {
     typeof import.meta !== 'undefined' && import.meta.env
       ? import.meta.env
       : ({} as Record<string, string | boolean | undefined>);
-  const buildTimeKey = sanitizePublicVapidKey(viteEnv.VITE_FIREBASE_VAPID_KEY);
-  if (buildTimeKey) return buildTimeKey;
-  return runtimePublicVapidKey || '';
+  return sanitizePublicVapidKey(viteEnv.VITE_FIREBASE_VAPID_KEY);
 }
 
 export async function resolveFcmVapidKey(): Promise<string> {
-  const existing = getFcmVapidKey();
-  if (existing) return existing;
-  if (runtimePublicVapidFetched || typeof fetch === 'undefined') {
-    return runtimePublicVapidKey || '';
-  }
-  runtimePublicVapidFetched = true;
-  try {
-    const { res, data } = await fetchApiJson<{ vapidKey?: string }>('/api/fcm/public-config', {
-      cache: 'no-store',
-      timeoutMs: 6000,
-    });
-    if (!res.ok) return '';
-    const resolved = sanitizePublicVapidKey(data?.vapidKey);
-    if (resolved) {
-      runtimePublicVapidKey = resolved;
-    }
-    return runtimePublicVapidKey || '';
-  } catch {
-    return '';
-  }
+  return getFcmVapidKey();
 }
 
 export function detectDevicePushPlatform(): FcmPlatform {

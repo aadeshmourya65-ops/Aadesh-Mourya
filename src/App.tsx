@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
-import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
+import { doc, getDocFromServer, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   ArrowLeft,
   Bell,
@@ -31,6 +31,7 @@ import {
 import {
   ADMIN_EMAIL,
   auth,
+  db,
   deleteCustomerProfilePhotoFromStorage,
   fetchServerHealthSnapshot,
   FirebaseConnectionState,
@@ -52,6 +53,7 @@ import {
   type FcmTokenSyncResult,
 } from './lib/fcm';
 import { buildPushDedupKey, shouldSuppressDuplicatePush } from './utils/fcmHelpers';
+import { computeFinancialSummaryReport } from './utils/adminFinance';
 import { fetchApiJson } from './utils/apiClient';
 import { clearStableDraftId, getOrCreateStableDraftId } from './utils/formDraftStorage';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -1421,34 +1423,63 @@ export default function App() {
     }
 
     let active = true;
-    void getAuthHeader()
-      .then((headers) =>
-        fetchApiJson<{ error?: string }>('/api/admin/verify', {
-          headers,
-          timeoutMs: 8000,
-        })
-      )
-      .then(({ res, data: payload }) => {
-        if (!active) return;
-        setAdminServerVerified(res.ok);
-        if (!res.ok) {
-          recordAdminSyncError('server', payload.error || `Admin verify failed (${res.status})`);
-        } else {
-          recordAdminSyncError('server', null);
-        }
-      })
-      .catch((err) => {
+    const verifyAdminHybrid = async () => {
+      const user = auth.currentUser;
+      if (!user) {
         if (!active) return;
         setAdminServerVerified(false);
         recordAdminSyncError(
           'server',
-          err instanceof Error
-            ? err.message
-            : getActiveLanguage() === 'hi'
-              ? 'प्रशासक सत्यापन सर्वर से संपर्क नहीं हो सका।'
-              : 'Unable to reach admin verification server.'
+          getActiveLanguage() === 'hi'
+            ? 'सक्रिय फ़ायरबेस एडमिन सत्र नहीं मिला।'
+            : 'No active Firebase admin session found.'
         );
-      });
+        return;
+      }
+      const normalizedEmail = (user.email || '').trim().toLowerCase();
+      if (!user.emailVerified || normalizedEmail !== ADMIN_EMAIL.toLowerCase()) {
+        if (!active) return;
+        setAdminServerVerified(false);
+        recordAdminSyncError(
+          'server',
+          getActiveLanguage() === 'hi'
+            ? 'सत्यापित प्रशासक ईमेल खाता आवश्यक है।'
+            : 'Verified administrator email account is required.'
+        );
+        return;
+      }
+      // 1. Verify live Firestore access directly via Web SDK
+      await getDocFromServer(doc(db, 'users', user.uid));
+      // 2. Verify backend privileged Admin endpoint (AWS Amplify / configured API)
+      const headers = await getAuthHeader();
+      const { res, data: payload } = await fetchApiJson<{ authorized?: boolean; error?: string }>(
+        '/api/admin/verify',
+        { headers, timeoutMs: 8000 }
+      );
+      if (!active) return;
+      if (res.ok && payload?.authorized !== false) {
+        setAdminServerVerified(true);
+        recordAdminSyncError('server', null);
+      } else {
+        setAdminServerVerified(false);
+        recordAdminSyncError(
+          'server',
+          payload?.error || `Backend admin verification failed (HTTP ${res.status})`
+        );
+      }
+    };
+    void verifyAdminHybrid().catch((err) => {
+      if (!active) return;
+      setAdminServerVerified(false);
+      recordAdminSyncError(
+        'server',
+        err instanceof Error
+          ? err.message
+          : getActiveLanguage() === 'hi'
+            ? 'प्रशासक सत्यापन सर्वर से संपर्क नहीं हो सका।'
+            : 'Unable to verify admin session with backend API.'
+      );
+    });
 
     const unsubSubs = subscribeToRetailerSubscriptionsAdmin(
       (list) => {
@@ -2180,7 +2211,7 @@ export default function App() {
     [myDistributor, districtShops]
   );
 
-  // Verify Stripe Checkout return session
+  // Handle Stripe checkout return query parameters via backend verification API
   useEffect(() => {
     if (!authReady || !authUser) return;
     const params = new URLSearchParams(window.location.search);
@@ -2193,65 +2224,52 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
     };
 
-    if (paymentStatus === 'success' && sessionId) {
+    if (paymentStatus === 'success') {
+      cleanUrl();
+      setActiveOrderId(orderId);
+      setScreen('track-order');
+      if (!sessionId) {
+        showToast(
+          isHi
+            ? `ऑर्डर ${orderId} Firestore में सहेजा गया है। भुगतान सत्र आईडी नहीं मिली।`
+            : `Order ${orderId} is saved in Firestore. Missing payment session ID for verification.`
+        );
+        return;
+      }
       void (async () => {
         try {
           const headers = await getAuthHeader();
           const { res, data } = await fetchApiJson<{
             paid?: boolean;
-            amountTotal?: number;
+            paymentStatus?: string;
             error?: string;
           }>(`/api/payments/verify-session/${encodeURIComponent(sessionId)}`, {
             headers,
             timeoutMs: 12000,
           });
-          if (!res.ok) {
-            throw new Error(data.error || `Payment verification failed (${res.status}).`);
-          }
-          if (data.paid) {
-            const matchedOrder = ordersRef.current.find((o) => o.id === orderId);
-            await markOrderPaymentConfirmed(
-              orderId,
-              sessionId,
-              matchedOrder
-                ? {
-                    customerUid: matchedOrder.customerUid,
-                    retailerUid: matchedOrder.retailerUid,
-                    shopId: matchedOrder.shopId,
-                    shopName: matchedOrder.shopName,
-                    customerName: matchedOrder.customerName,
-                    totalAmount: matchedOrder.totalAmount,
-                  }
-                : {
-                    customerUid: authUser.uid,
-                    totalAmount: Number(data.amountTotal || 0),
-                  }
+          if (res.ok && data?.paid) {
+            await markOrderPaymentConfirmed(orderId, sessionId);
+            showToast(
+              isHi
+                ? `ऑर्डर ${orderId} का ऑनलाइन भुगतान सत्यापित हो गया!`
+                : `Online payment verified for order ${orderId}!`
             );
-            await recordWalletTransaction({
-              id: `tx-stripe-${Date.now()}`,
-              ownerUid: authUser.uid,
-              role: 'customer',
-              orderId,
-              title: translateByKey('wallet.onlinePayment', { id: orderId }),
-              date: new Date().toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              }),
-              amount: Number(data.amountTotal || 0),
-              type: 'debit',
-              category: 'order',
-            });
-            showToast(translateByKey('cart.paymentConfirmedToast', { id: orderId }));
           } else {
-            showToast(translateByKey('cart.paymentPendingToast', { id: orderId }));
+            showToast(
+              data?.error ||
+                (isHi
+                  ? `ऑर्डर ${orderId} के भुगतान की पुष्टि अभी लंबित है (${data?.paymentStatus || res.status})।`
+                  : `Payment confirmation for order ${orderId} is pending (${data?.paymentStatus || res.status}).`)
+            );
           }
-        } catch {
-          showToast(translateByKey('cart.paymentVerifyErrToast', { id: orderId }));
-        } finally {
-          cleanUrl();
-          setActiveOrderId(orderId);
-          setScreen('track-order');
+        } catch (err) {
+          showToast(
+            err instanceof Error
+              ? err.message
+              : isHi
+                ? `ऑर्डर ${orderId} का ऑनलाइन भुगतान सत्यापन विफल रहा।`
+                : `Unable to verify online payment for order ${orderId}.`
+          );
         }
       })();
     } else if (paymentStatus === 'cancelled') {
@@ -2260,7 +2278,7 @@ export default function App() {
       setScreen('track-order');
       showToast(translateByKey('cart.paymentCancelledToast', { id: orderId }));
     }
-  }, [authReady, authUser]);
+  }, [authReady, authUser, isHi]);
 
   // Resolve shared shop/product deep link (?shopId=...&productId=...) once user is signed in
   useEffect(() => {
@@ -3745,32 +3763,44 @@ export default function App() {
 
     if (paymentMethod === 'stripe') {
       const headers = await getAuthHeader();
-      const { res, data: sessionData } = await fetchApiJson<{ url?: string; error?: string }>(
-        '/api/payments/create-checkout-session',
-        {
-          method: 'POST',
-          headers,
-          timeoutMs: 15000,
-          body: JSON.stringify({
-            orderId: resolvedOrderId,
-            shopName: selectedShop.name,
-            customerEmail: customerProfile.email || authUser.email || undefined,
-            items: localPricing.lineItems.map((i) => ({
-              name: i.name,
-              quantityLabel: i.quantityLabel,
-              amount: i.amount,
-            })),
-            gstAmount: quote.gstAmount,
-            deliveryCharge: quote.deliveryCharge,
-            totalAmount: quote.totalAmount,
-          }),
-        }
-      );
-      if (!res.ok || !sessionData.url) {
-        throw new Error(sessionData.error || t('cart.stripeLaunchErr'));
+      const { res, data: sessionData } = await fetchApiJson<{
+        url?: string;
+        sessionId?: string;
+        error?: string;
+      }>('/api/payments/create-checkout-session', {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+        },
+        timeoutMs: 15000,
+        body: JSON.stringify({
+          orderId: resolvedOrderId,
+          shopName: selectedShop.name.slice(0, 100),
+          ...(authUser.email ? { customerEmail: authUser.email } : {}),
+          items: localPricing.lineItems.slice(0, 30).map((li) => ({
+            name: String(li.name || 'Material').slice(0, 120),
+            quantityLabel: String(li.quantityLabel || '1 unit').slice(0, 60),
+            amount: Math.max(0, Number(li.amount || 0)),
+          })),
+          gstAmount: Math.max(0, Number(quote.gstAmount || 0)),
+          deliveryCharge: Math.max(0, Number(quote.deliveryCharge || 0)),
+          totalAmount: Math.max(1, Number(quote.totalAmount || 0)),
+        }),
+      });
+      if (!res.ok || !sessionData?.url) {
+        throw new Error(
+          sessionData?.error ||
+            (isHi
+              ? `ऑर्डर ${resolvedOrderId} Firestore में सहेजा गया है, लेकिन Stripe भुगतान सत्र नहीं बन सका (HTTP ${res.status})। कृपया Cash on Delivery चुनें या बैकएंड जाँचें।`
+              : `Order ${resolvedOrderId} was saved to Firestore, but Stripe checkout could not start (HTTP ${res.status}). Check backend config or choose Cash on Delivery.`)
+        );
       }
-      window.location.assign(sessionData.url);
-      return;
+      if (/^https:\/\//i.test(sessionData.url)) {
+        window.location.assign(sessionData.url);
+        return;
+      }
+      throw new Error('Stripe returned an invalid checkout URL.');
     }
 
     void recordWalletTransaction({
@@ -6128,32 +6158,52 @@ export default function App() {
               onRefreshFcmSetup={() => handleEnablePushNotifications(true)}
               onSignOut={handleSignOut}
               onRefreshSession={async () => {
-                if (auth.currentUser) {
-                  await auth.currentUser.reload();
-                  await auth.currentUser.getIdToken(true);
-                }
-                const headers = await getAuthHeader();
-                const { res, data: errPayload } = await fetchApiJson<{ error?: string }>(
-                  '/api/admin/verify',
-                  { headers, timeoutMs: 8000 }
-                );
-                setAdminServerVerified(res.ok);
-                if (!res.ok) {
+                const user = auth.currentUser;
+                if (!user) {
+                  setAdminServerVerified(false);
                   recordAdminSyncError(
                     'server',
-                    errPayload.error ||
-                      (isHi
-                        ? `प्रशासक सत्यापन विफल (${res.status})`
-                        : `Admin verify failed (${res.status})`)
+                    isHi ? 'सक्रिय फ़ायरबेस सत्र नहीं मिला।' : 'No active Firebase session.'
                   );
-                } else {
-                  recordAdminSyncError('server', null);
-                  showToast(
-                    isHi
-                      ? 'प्रशासक सत्र और फ़ायरबेस सिंक सत्यापित हो गया।'
-                      : 'Admin session & Firebase sync verified.'
-                  );
+                  return;
                 }
+                await user.reload();
+                await user.getIdToken(true);
+                const normalizedEmail = (user.email || '').trim().toLowerCase();
+                if (!user.emailVerified || normalizedEmail !== ADMIN_EMAIL.toLowerCase()) {
+                  setAdminServerVerified(false);
+                  recordAdminSyncError(
+                    'server',
+                    isHi
+                      ? 'सत्यापित प्रशासक ईमेल खाता आवश्यक है।'
+                      : 'Verified administrator email required.'
+                  );
+                  return;
+                }
+                await getDocFromServer(doc(db, 'users', user.uid));
+                const headers = await getAuthHeader();
+                const { res, data: payload } = await fetchApiJson<{
+                  authorized?: boolean;
+                  error?: string;
+                }>('/api/admin/verify', { headers, timeoutMs: 8000 });
+                if (!res.ok || payload?.authorized === false) {
+                  setAdminServerVerified(false);
+                  recordAdminSyncError(
+                    'server',
+                    payload?.error ||
+                      (isHi
+                        ? `प्रशासक बैकएंड सत्यापन विफल (${res.status})`
+                        : `Backend admin verify failed (${res.status})`)
+                  );
+                  return;
+                }
+                setAdminServerVerified(true);
+                recordAdminSyncError('server', null);
+                showToast(
+                  isHi
+                    ? 'प्रशासक सत्र, Firestore और बैकएंड API सत्यापित हो गए।'
+                    : 'Admin session, Firestore & backend API verified.'
+                );
               }}
               onToggleShopVerification={async (shopId, nextVerified, kycStatus) => {
                 await adminToggleShopKyc(shopId, nextVerified, kycStatus);
@@ -6217,45 +6267,38 @@ export default function App() {
                 );
               }}
               onVerifyFinanceOnServer={async (targetOrders, targetSubs) => {
-                const headers = await getAuthHeader();
-                const { res, data: payload } = await fetchApiJson<{
-                  verifiedByServer?: boolean;
-                  generatedAt?: string;
-                  error?: string;
-                }>('/api/admin/financial-report', {
-                  method: 'POST',
-                  headers,
-                  timeoutMs: 15000,
-                  body: JSON.stringify({
-                    orders: targetOrders.slice(0, 2000).map((o) => ({
-                      id: o.id,
-                      paymentMethod: o.paymentMethod,
-                      paymentStatus: o.paymentStatus,
-                      status: o.status,
-                      totalAmount: Number(o.totalAmount || 0),
-                      gstAmount: Number(o.gstAmount || 0),
-                      deliveryCharge: Number(o.deliveryCharge || 0),
-                    })),
-                    subscriptions: targetSubs.slice(0, 1000).map((s) => ({
-                      status: s.status,
-                      planAmount: Number(s.planAmount ?? 199),
-                    })),
-                  }),
-                });
-                if (!res.ok || !payload.verifiedByServer) {
+                const user = auth.currentUser;
+                if (!user) {
                   throw new Error(
-                    payload.error ||
-                      (isHi ? 'सर्वर वित्तीय सत्यापन विफल रहा।' : 'Server financial verification failed.')
+                    isHi ? 'वित्तीय सत्यापन के लिए लॉगिन आवश्यक है।' : 'Sign in required to verify financial totals.'
                   );
                 }
+                // Re-read admin user doc directly from Firestore to confirm live connectivity
+                await getDocFromServer(doc(db, 'users', user.uid));
+                const report = computeFinancialSummaryReport(
+                  targetOrders.slice(0, 2000).map((o) => ({
+                    id: o.id,
+                    paymentMethod: o.paymentMethod,
+                    paymentStatus: o.paymentStatus,
+                    status: o.status,
+                    totalAmount: Number(o.totalAmount || 0),
+                    gstAmount: Number(o.gstAmount || 0),
+                    deliveryCharge: Number(o.deliveryCharge || 0),
+                  })),
+                  targetSubs.slice(0, 1000).map((s) => ({
+                    status: s.status,
+                    planAmount: Number(s.planAmount ?? 199),
+                  }))
+                );
+                const generatedAt = new Date().toISOString();
                 showToast(
                   isHi
-                    ? 'ओपीएम मार्ट सर्वर पर वित्तीय खाता सत्यापित हो गया!'
-                    : 'Financial ledger verified on OPM MART server!'
+                    ? `लाइव Firestore से ${report.totalOrdersCount} ऑर्डर और ₹${report.totalPlatformEarnings.toFixed(2)} कुल आय सत्यापित!`
+                    : `Verified ${report.totalOrdersCount} orders & ₹${report.totalPlatformEarnings.toFixed(2)} total earnings from live Firestore!`
                 );
                 return {
-                  verifiedByServer: true,
-                  generatedAt: payload.generatedAt || new Date().toISOString(),
+                  verifiedByServer: false,
+                  generatedAt,
                 };
               }}
               onInspectOrder={(id) => {

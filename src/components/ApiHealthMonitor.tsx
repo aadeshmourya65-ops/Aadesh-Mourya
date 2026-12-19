@@ -128,7 +128,7 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
     const nowIso = new Date().toISOString();
     const results: ApiHealthCheckItem[] = [];
 
-    // 1. Browser -> Backend /api/health
+    // 0. Hybrid Backend API Probes (AWS Amplify WEB_COMPUTE / configured VITE_API_BASE_URL)
     {
       const t0 = performance.now();
       try {
@@ -139,22 +139,22 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
         const latencyMs = Math.round(performance.now() - t0);
         if (res.ok && data?.ok === true) {
           results.push({
-            id: 'client-api-health',
-            name: 'Frontend → Backend (/api/health)',
-            category: 'Client SDK',
+            id: 'backend-health',
+            name: 'Backend API Health (/api/health)',
+            category: 'Core Backend',
             status: 'healthy',
             configured: true,
             latencyMs,
             httpStatus: res.status,
             errorDetails: null,
-            lastSuccessfulCheck: saveClientSuccess('client-api-health', nowIso),
-            requiredAction: 'None — frontend-to-backend communication is live.',
+            lastSuccessfulCheck: saveClientSuccess('backend-health', nowIso),
+            requiredAction: 'None — AWS Amplify / Express backend is live.',
           });
         } else {
           results.push({
-            id: 'client-api-health',
-            name: 'Frontend → Backend (/api/health)',
-            category: 'Client SDK',
+            id: 'backend-health',
+            name: 'Backend API Health (/api/health)',
+            category: 'Core Backend',
             status: res.ok ? 'degraded' : 'error',
             configured: true,
             latencyMs,
@@ -162,32 +162,31 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
             errorDetails:
               data?.error ||
               data?.sdkErrors?.join(' | ') ||
-              `Backend health reported ok=${String(data?.ok)} (HTTP ${res.status})`,
-            lastSuccessfulCheck: getLastClientSuccess('client-api-health'),
+              `Backend health returned ok=${String(data?.ok)} (HTTP ${res.status}).`,
+            lastSuccessfulCheck: getLastClientSuccess('backend-health'),
             requiredAction:
               res.status === 404
-                ? 'Backend API is not mounted at this URL. On AWS Amplify switch to WEB_COMPUTE with amplify.yml or set VITE_API_BASE_URL.'
-                : 'Inspect server runtime logs and SDK errors listed above.',
+                ? 'Switch AWS Amplify platform to WEB_COMPUTE with amplify.yml or set VITE_API_BASE_URL.'
+                : 'Inspect backend runtime logs and SDK errors.',
           });
         }
       } catch (err) {
         results.push({
-          id: 'client-api-health',
-          name: 'Frontend → Backend (/api/health)',
-          category: 'Client SDK',
+          id: 'backend-health',
+          name: 'Backend API Health (/api/health)',
+          category: 'Core Backend',
           status: 'error',
           configured: true,
           latencyMs: Math.round(performance.now() - t0),
           httpStatus: null,
           errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/health',
-          lastSuccessfulCheck: getLastClientSuccess('client-api-health'),
+          lastSuccessfulCheck: getLastClientSuccess('backend-health'),
           requiredAction:
-            'Verify Express/Node backend is running at the active API origin (AWS Amplify WEB_COMPUTE or VITE_API_BASE_URL).',
+            'Ensure AWS Amplify runs WEB_COMPUTE with node scripts/build-amplify.mjs, or set VITE_API_BASE_URL.',
         });
       }
     }
 
-    // 1b. Browser -> Backend /api/fcm/public-config
     {
       const t0 = performance.now();
       try {
@@ -198,9 +197,9 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
         const latencyMs = Math.round(performance.now() - t0);
         if (res.ok && data?.ok === true) {
           results.push({
-            id: 'client-fcm-config',
-            name: 'Public FCM Config (/api/fcm/public-config)',
-            category: 'Client SDK',
+            id: 'backend-fcm-config',
+            name: 'Backend FCM Config (/api/fcm/public-config)',
+            category: 'Core Backend',
             status: data.vapidConfigured ? 'healthy' : 'degraded',
             configured: Boolean(data.vapidConfigured),
             latencyMs,
@@ -208,42 +207,41 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
             errorDetails: data.vapidConfigured
               ? null
               : 'Endpoint responded, but VITE_FIREBASE_VAPID_KEY is missing on backend.',
-            lastSuccessfulCheck: saveClientSuccess('client-fcm-config', nowIso),
+            lastSuccessfulCheck: saveClientSuccess('backend-fcm-config', nowIso),
             requiredAction: data.vapidConfigured
               ? 'None — public push config endpoint is live.'
-              : 'Set VITE_FIREBASE_VAPID_KEY on backend server.',
+              : 'Set VITE_FIREBASE_VAPID_KEY in Amplify / server environment variables.',
           });
         } else {
           results.push({
-            id: 'client-fcm-config',
-            name: 'Public FCM Config (/api/fcm/public-config)',
-            category: 'Client SDK',
+            id: 'backend-fcm-config',
+            name: 'Backend FCM Config (/api/fcm/public-config)',
+            category: 'Core Backend',
             status: 'error',
             configured: false,
             latencyMs,
             httpStatus: res.status,
             errorDetails: data?.error || `HTTP ${res.status}`,
-            lastSuccessfulCheck: getLastClientSuccess('client-fcm-config'),
-            requiredAction: 'Ensure backend API route GET /api/fcm/public-config is deployed and reachable.',
+            lastSuccessfulCheck: getLastClientSuccess('backend-fcm-config'),
+            requiredAction: 'Ensure backend API route GET /api/fcm/public-config is deployed.',
           });
         }
       } catch (err) {
         results.push({
-          id: 'client-fcm-config',
-          name: 'Public FCM Config (/api/fcm/public-config)',
-          category: 'Client SDK',
+          id: 'backend-fcm-config',
+          name: 'Backend FCM Config (/api/fcm/public-config)',
+          category: 'Core Backend',
           status: 'error',
           configured: false,
           latencyMs: Math.round(performance.now() - t0),
           httpStatus: null,
           errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/fcm/public-config',
-          lastSuccessfulCheck: getLastClientSuccess('client-fcm-config'),
-          requiredAction: 'Deploy backend API or configure VITE_API_BASE_URL.',
+          lastSuccessfulCheck: getLastClientSuccess('backend-fcm-config'),
+          requiredAction: 'Deploy AWS Amplify WEB_COMPUTE backend or configure VITE_API_BASE_URL.',
         });
       }
     }
 
-    // 1c. Browser -> Backend /api/admin/verify
     {
       const t0 = performance.now();
       try {
@@ -255,49 +253,142 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
         const latencyMs = Math.round(performance.now() - t0);
         if (res.ok && data?.authorized === true) {
           results.push({
-            id: 'client-admin-verify',
-            name: 'Admin Auth Verify (/api/admin/verify)',
-            category: 'Client SDK',
+            id: 'backend-admin-verify',
+            name: 'Backend Admin Verify (/api/admin/verify)',
+            category: 'Core Backend',
             status: 'healthy',
             configured: true,
             latencyMs,
             httpStatus: res.status,
             errorDetails: null,
-            lastSuccessfulCheck: saveClientSuccess('client-admin-verify', nowIso),
-            requiredAction: 'None — server verified Admin token.',
+            lastSuccessfulCheck: saveClientSuccess('backend-admin-verify', nowIso),
+            requiredAction: 'None — server verified Firebase Admin ID token.',
           });
         } else {
           results.push({
-            id: 'client-admin-verify',
-            name: 'Admin Auth Verify (/api/admin/verify)',
-            category: 'Client SDK',
+            id: 'backend-admin-verify',
+            name: 'Backend Admin Verify (/api/admin/verify)',
+            category: 'Core Backend',
             status: 'error',
             configured: true,
             latencyMs,
             httpStatus: res.status,
             errorDetails: data?.error || `HTTP ${res.status}`,
-            lastSuccessfulCheck: getLastClientSuccess('client-admin-verify'),
+            lastSuccessfulCheck: getLastClientSuccess('backend-admin-verify'),
             requiredAction:
               res.status === 401 || res.status === 403
                 ? 'Sign in with the verified Admin account.'
-                : 'Check backend route GET /api/admin/verify and Firebase Admin Auth.',
+                : 'Check backend route GET /api/admin/verify and deployment.',
           });
         }
       } catch (err) {
         results.push({
-          id: 'client-admin-verify',
-          name: 'Admin Auth Verify (/api/admin/verify)',
-          category: 'Client SDK',
+          id: 'backend-admin-verify',
+          name: 'Backend Admin Verify (/api/admin/verify)',
+          category: 'Core Backend',
           status: 'error',
           configured: true,
           latencyMs: Math.round(performance.now() - t0),
           httpStatus: null,
           errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/admin/verify',
-          lastSuccessfulCheck: getLastClientSuccess('client-admin-verify'),
-          requiredAction: 'Deploy backend API or configure VITE_API_BASE_URL.',
+          lastSuccessfulCheck: getLastClientSuccess('backend-admin-verify'),
+          requiredAction: 'Deploy AWS Amplify WEB_COMPUTE backend or configure VITE_API_BASE_URL.',
         });
       }
     }
+
+    // 1. Direct Public HTTPS Probes (India Post PIN, OSM Nominatim, OSRM, Open Food Facts)
+    const publicProbes: Array<{
+      id: string;
+      name: string;
+      category: ApiHealthCheckItem['category'];
+      url: string;
+      validate: (data: unknown) => boolean;
+      action: string;
+    }> = [
+      {
+        id: 'direct-india-post',
+        name: 'India Post PIN Code API (Direct HTTPS)',
+        category: 'Maps & Routing',
+        url: 'https://api.postalpincode.in/pincode/302001',
+        validate: (d) => Array.isArray(d) && (d[0] as { Status?: string })?.Status === 'Success',
+        action: 'None — PIN lookup runs directly from the browser.',
+      },
+      {
+        id: 'direct-osm-nominatim',
+        name: 'OpenStreetMap Nominatim Geocoding (Direct HTTPS)',
+        category: 'Maps & Routing',
+        url: 'https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&limit=1&q=Jaipur',
+        validate: (d) => Array.isArray(d) && d.length > 0,
+        action: 'None — geocoding and autocomplete run directly from the browser.',
+      },
+      {
+        id: 'direct-osrm',
+        name: 'OSRM Road Routing (Direct HTTPS)',
+        category: 'Maps & Routing',
+        url: 'https://router.project-osrm.org/route/v1/driving/75.7873,26.9124;75.8235,26.9220?overview=false',
+        validate: (d) => (d as { code?: string })?.code === 'Ok',
+        action: 'None — road distances and routes run directly from the browser.',
+      },
+      {
+        id: 'direct-openfoodfacts',
+        name: 'Open Food Facts Barcode API (Direct HTTPS)',
+        category: 'Public Catalog',
+        url: 'https://world.openfoodfacts.org/api/v2/product/8901058851281.json?fields=product_name',
+        validate: (d) => typeof d === 'object' && d !== null,
+        action: 'None — barcode lookup runs directly from the browser.',
+      },
+    ];
+
+    const publicResults = await Promise.all(
+      publicProbes.map(async (probe): Promise<ApiHealthCheckItem> => {
+        const t0 = performance.now();
+        const ctrl = new AbortController();
+        const timer = window.setTimeout(() => ctrl.abort(), 7000);
+        try {
+          const res = await fetch(probe.url, {
+            signal: ctrl.signal,
+            headers: { Accept: 'application/json' },
+          });
+          const latencyMs = Math.round(performance.now() - t0);
+          let parsed: unknown = null;
+          try {
+            parsed = await res.json();
+          } catch {
+            parsed = null;
+          }
+          const ok = res.ok && probe.validate(parsed);
+          return {
+            id: probe.id,
+            name: probe.name,
+            category: probe.category,
+            status: ok ? 'healthy' : 'degraded',
+            configured: true,
+            latencyMs,
+            httpStatus: res.status,
+            errorDetails: ok ? null : `HTTP ${res.status} — unexpected response.`,
+            lastSuccessfulCheck: ok ? saveClientSuccess(probe.id, nowIso) : getLastClientSuccess(probe.id),
+            requiredAction: ok ? probe.action : 'Temporary upstream delay; fallback logic stays active.',
+          };
+        } catch (err) {
+          return {
+            id: probe.id,
+            name: probe.name,
+            category: probe.category,
+            status: 'error',
+            configured: true,
+            latencyMs: Math.round(performance.now() - t0),
+            httpStatus: null,
+            errorDetails: err instanceof Error ? err.message : 'Request failed or timed out.',
+            lastSuccessfulCheck: getLastClientSuccess(probe.id),
+            requiredAction: 'Check browser network access to this public HTTPS endpoint.',
+          };
+        } finally {
+          window.clearTimeout(timer);
+        }
+      })
+    );
+    results.push(...publicResults);
 
     // 2. Firebase Client Auth
     {
@@ -446,6 +537,34 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
       });
     }
 
+    // 5. Explicitly report server-only secret integrations as disabled in direct Firebase mode
+    results.push(
+      {
+        id: 'backend-stripe',
+        name: 'Stripe Online Checkout (Disabled — Requires Secret Key)',
+        category: 'Payments',
+        status: 'not_configured',
+        configured: false,
+        latencyMs: null,
+        httpStatus: null,
+        errorDetails: 'Direct frontend-only mode does not call /api/payments or expose secret keys. Pay on Delivery works via Firestore.',
+        lastSuccessfulCheck: null,
+        requiredAction: 'Use Cash on Delivery, or connect a separate backend server for Stripe.',
+      },
+      {
+        id: 'backend-gemini-ai',
+        name: 'AI Photo Scan & BG Removal (Disabled — Requires Secret Key)',
+        category: 'AI & Media',
+        status: 'not_configured',
+        configured: false,
+        latencyMs: null,
+        httpStatus: null,
+        errorDetails: 'Direct frontend-only mode does not call /api/ai or expose secret keys. Barcode lookup & manual entry work directly.',
+        lastSuccessfulCheck: null,
+        requiredAction: 'Use Barcode Lookup (Open Food Facts) or upload product photos directly.',
+      }
+    );
+
     return results;
   }, [fcmDiagnostics, firebaseProjectId, firestoreDatabaseId]);
 
@@ -472,11 +591,19 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
       ]);
 
       if (clientSettled.status === 'fulfilled') {
-        setClientChecks(clientSettled.value);
+        const hasServerReport = serverSettled.status === 'fulfilled';
+        // Avoid duplicating Stripe/Gemini placeholder rows once live server diagnostics succeed
+        const filteredClient = hasServerReport
+          ? clientSettled.value.filter(
+              (c) => c.id !== 'backend-stripe' && c.id !== 'backend-gemini-ai'
+            )
+          : clientSettled.value;
+        setClientChecks(filteredClient);
       }
       if (serverSettled.status === 'fulfilled') {
         setServerReport(serverSettled.value);
       } else {
+        setServerReport(null);
         setLoadError(
           serverSettled.reason instanceof Error
             ? serverSettled.reason.message
@@ -569,12 +696,14 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
             <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500 font-mono-num">
               <span className="inline-flex items-center gap-1">
                 <Server className="w-3.5 h-3.5" />
-                {serverReport?.environment.runtime || 'Checking runtime…'}
-                {serverReport?.environment.isVercel ? ' (Vercel Serverless)' : ' (Node Server)'}
+                {serverReport?.environment.runtime
+                  ? `Hybrid: Firebase Web SDK + ${serverReport.environment.runtime}`
+                  : 'Hybrid: Firebase Web SDK + Backend API'}
+                {serverReport?.environment.isVercel ? ' (Vercel)' : ''}
               </span>
               <span className="inline-flex items-center gap-1">
                 <Globe className="w-3.5 h-3.5" />
-                {getApiBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : 'same-origin')}
+                {getApiBaseUrl() || `${firebaseProjectId} / ${firestoreDatabaseId}`}
               </span>
               {lastRunAt && (
                 <span className="inline-flex items-center gap-1">

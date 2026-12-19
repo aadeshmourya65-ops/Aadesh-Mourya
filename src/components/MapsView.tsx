@@ -21,8 +21,8 @@ import {
   Truck,
 } from 'lucide-react';
 import { Shop } from '../types/opm';
-import { resolveApiUrl } from '../utils/apiClient';
 import { translateByKey, useLanguage } from '../i18n';
+import { resolveApiUrl } from '../utils/apiClient';
 import {
   fetchMotorcycleRouteViaServer,
   isValidLatLng,
@@ -349,7 +349,7 @@ const LeafletNearbyViewport: React.FC<{
       const tiles = geoapifyConfigured
         ? L.tileLayer(resolveApiUrl('/api/geoapify/tile/{z}/{x}/{y}.png'), {
             maxZoom: 19,
-            attribution: '&copy; OpenStreetMap contributors',
+            attribution: '&copy; Geoapify &copy; OpenStreetMap contributors',
           })
         : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -941,7 +941,7 @@ const LeafletDeliveryViewport: React.FC<{
       const tiles = geoapifyConfigured
         ? L.tileLayer(resolveApiUrl('/api/geoapify/tile/{z}/{x}/{y}.png'), {
             maxZoom: 19,
-            attribution: '&copy; OpenStreetMap contributors',
+            attribution: '&copy; Geoapify &copy; OpenStreetMap contributors',
           })
         : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,

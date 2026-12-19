@@ -147,7 +147,11 @@ export function formatFirebaseAuthError(err: unknown): string {
     return `[${code}] ${translateByKey('auth.errWeakPassword')}`;
   }
   if (code === 'auth/unauthorized-domain') {
-    return `[${code}] ${translateByKey('auth.errUnauthorizedDomain')} (${projectId})`;
+    const host =
+      typeof window !== 'undefined' && window.location?.hostname
+        ? window.location.hostname
+        : 'current-domain';
+    return `[${code}] ${translateByKey('auth.errUnauthorizedDomain')} (${host} → Firebase: ${projectId})`;
   }
   if (code === 'auth/too-many-requests') {
     return `[${code}] ${translateByKey('auth.errTooManyRequests')}`;

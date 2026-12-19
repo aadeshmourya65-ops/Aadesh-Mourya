@@ -17,12 +17,10 @@ import {
   db,
   executeFirestoreWithRetry,
   formatFirestorePermissionError,
-  getAuthHeader,
   handleFirestoreError,
   OperationType,
   subscribeResilientSnapshot,
 } from '../lib/firebase';
-import { fetchApiJson, resolveApiUrl } from '../utils/apiClient';
 import type {
   FcmPlatform,
   FcmPushDeliveryResult,
@@ -127,25 +125,10 @@ export async function upsertFcmTokenRecord(params: {
   };
 }
 
-export async function syncDeviceTokenToServerRegistry(record: FcmTokenRecord): Promise<void> {
-  if (!auth.currentUser) return;
-  try {
-    const headers = await getAuthHeader();
-    if (!headers.Authorization) return;
-    await fetch(resolveApiUrl('/api/fcm/register-device'), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        id: record.id,
-        role: record.role,
-        token: record.token,
-        platform: record.platform,
-        userName: record.userName || '',
-      }),
-    });
-  } catch {
-    // Non-blocking backend cache sync; Firestore holds authoritative token record
-  }
+export async function syncDeviceTokenToServerRegistry(_record: FcmTokenRecord): Promise<void> {
+  // Authoritative FCM token record is stored directly in Firestore `fcmTokens`
+  // via upsertFcmTokenRecord (setDoc/updateDoc). No backend /api call required.
+  return;
 }
 
 export async function getMyFcmTokens(uid: string): Promise<FcmTokenRecord[]> {
@@ -216,30 +199,7 @@ export async function deactivateOrDeleteFcmTokenOnSignOut(params: {
 }): Promise<void> {
   const safeUid = cleanId(params.uid);
   const docId = buildFcmTokenDocId(safeUid, params.deviceId);
-
-  const tasks: Promise<unknown>[] = [];
-
-  if (auth.currentUser) {
-    tasks.push(
-      getAuthHeader()
-        .then((headers) => {
-          if (!headers.Authorization) return;
-          return fetch(resolveApiUrl('/api/fcm/unregister-device'), {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              id: docId,
-              token: params.token || undefined,
-            }),
-          });
-        })
-        .catch(() => undefined)
-    );
-  }
-
-  tasks.push(deleteDoc(doc(db, 'fcmTokens', docId)).catch(() => undefined));
-
-  await Promise.allSettled(tasks);
+  await deleteDoc(doc(db, 'fcmTokens', docId)).catch(() => undefined);
 }
 
 function mapFcmDoc(docId: string, data: Record<string, unknown>): FcmTokenRecord {
@@ -290,31 +250,12 @@ export async function dispatchOrderPushNotification(params: {
   targetUrl?: string;
   type: 'new_order' | 'status_update' | 'payment' | 'kyc' | 'complaint' | 'registration' | 'subscription' | 'test_push';
 }): Promise<FcmPushDeliveryResult | null> {
-  const isAdminBroadcast = params.recipientUid === 'admin' || params.recipientRole === 'admin';
-  if (!auth.currentUser || (!params.recipientUid && !isAdminBroadcast)) return null;
-  try {
-    const headers = await getAuthHeader();
-    if (!headers.Authorization) return null;
-    const { res, data } = await fetchApiJson<FcmPushDeliveryResult>('/api/notifications/send-push', {
-      method: 'POST',
-      headers,
-      timeoutMs: 12000,
-      body: JSON.stringify({
-        recipientUid: params.recipientUid ? cleanId(params.recipientUid) : 'admin',
-        recipientRole: params.recipientRole,
-        title: cleanString(params.title, 120),
-        body: cleanString(params.body, 300),
-        orderId: params.orderId ? cleanId(params.orderId) : undefined,
-        shopId: params.shopId ? cleanId(params.shopId) : undefined,
-        targetUrl: params.targetUrl ? cleanString(params.targetUrl, 240) : undefined,
-        type: params.type,
-      }),
-    });
-    if (!res.ok) return null;
-    return data;
-  } catch {
-    return null;
-  }
+  // Real-time in-app alerts are written directly to Firestore `notifications`
+  // by firestoreService/distributorFirestoreService/adminFirestoreService, and
+  // background FCM pushes are dispatched by Firestore-triggered Cloud Functions
+  // (`functions/index.js`). No backend /api/notifications/send-push call needed.
+  void params;
+  return null;
 }
 
 export async function sendAdminTestPushNotification(params: {
@@ -332,46 +273,41 @@ export async function sendAdminTestPushNotification(params: {
   orderId?: string;
   createInAppNotifications?: boolean;
 }): Promise<FcmPushDeliveryResult> {
-  const headers = await getAuthHeader();
-  if (!headers.Authorization) {
-    throw new Error('Admin authentication token missing. Please sign in again.');
+  if (!auth.currentUser) {
+    throw new Error('Admin authentication required. Please sign in again.');
   }
 
-  const { res, data: payload } = await fetchApiJson<FcmPushDeliveryResult & { error?: string }>(
-    '/api/admin/notifications/test-push',
-    {
-      method: 'POST',
-      headers,
-      timeoutMs: 15000,
-      body: JSON.stringify({
-        targetRole: params.targetRole,
-        tokens: params.tokens.slice(0, 100),
-        title: cleanString(params.title, 120),
-        body: cleanString(params.body, 300),
-        orderId: params.orderId ? cleanId(params.orderId) : undefined,
-      }),
-    }
-  );
-  if (!res.ok && !Array.isArray(payload?.results)) {
-    throw new Error(payload?.error || `Push server returned HTTP ${res.status}`);
+  const nowIso = new Date().toISOString();
+  const seenUids = new Set<string>();
+  const targets = params.tokens.filter((t) => {
+    if (!t.uid || seenUids.has(t.uid)) return false;
+    seenUids.add(t.uid);
+    return true;
+  });
+
+  if (targets.length === 0) {
+    return {
+      attempted: 0,
+      successCount: 0,
+      failureCount: 0,
+      results: [],
+      checkedAt: nowIso,
+      iamOrCredentialError: 'No active FCM device tokens found in Firestore for the selected role.',
+    };
   }
 
-  // Only create in-app notification logs if requested AND at least one delivery succeeded (never fake push delivery)
-  if (params.createInAppNotifications && payload.successCount > 0 && auth.currentUser) {
-    const uniqueUids = Array.from(
-      new Set(
-        payload.results
-          .filter((r) => r.success)
-          .map((r) => r.uid)
-          .filter(Boolean)
-      )
-    );
-    await Promise.all(
-      uniqueUids.map(async (recipientUid) => {
-        const notifId = cleanId(`notif_test_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+  const results: FcmPushDeliveryResult['results'] = [];
+  let successCount = 0;
+  let failureCount = 0;
+
+  await Promise.all(
+    targets.slice(0, 50).map(async (target) => {
+      const notifId = cleanId(`notif_test_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+      const docPath = `notifications/${notifId}`;
+      try {
         await setDoc(doc(db, 'notifications', notifId), {
           id: notifId,
-          recipientUid: cleanId(recipientUid),
+          recipientUid: cleanId(target.uid),
           senderUid: cleanId(auth.currentUser!.uid),
           orderId: cleanId(params.orderId || `TEST-${Date.now()}`),
           shopId: 'platform',
@@ -381,10 +317,40 @@ export async function sendAdminTestPushNotification(params: {
           read: false,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        }).catch(() => undefined);
-      })
-    );
-  }
+        });
+        successCount += 1;
+        results.push({
+          uid: target.uid,
+          role: target.role,
+          userName: target.userName,
+          platform: target.platform,
+          tokenPreview: target.token.slice(0, 10) + '…',
+          success: true,
+          messageId: `firestore:${notifId}`,
+        });
+      } catch (err) {
+        failureCount += 1;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error('Firestore Error: ', JSON.stringify({ error: msg, operationType: OperationType.CREATE, path: docPath }));
+        results.push({
+          uid: target.uid,
+          role: target.role,
+          userName: target.userName,
+          platform: target.platform,
+          tokenPreview: target.token.slice(0, 10) + '…',
+          success: false,
+          errorCode: 'firestore/write-failed',
+          errorMessage: msg,
+        });
+      }
+    })
+  );
 
-  return payload;
+  return {
+    attempted: results.length,
+    successCount,
+    failureCount,
+    results,
+    checkedAt: nowIso,
+  };
 }

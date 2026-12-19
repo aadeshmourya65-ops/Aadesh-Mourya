@@ -74,6 +74,7 @@ async function startServer() {
             middlewareMode: true,
             hmr: false,
             watch: null,
+            allowedHosts: true,
           },
           appType: 'spa',
         })
@@ -92,7 +93,7 @@ async function startServer() {
       });
 
     app.use(async (req, res, next) => {
-      if (req.path.startsWith('/api/')) {
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
         next();
         return;
       }
@@ -215,7 +216,11 @@ self.addEventListener('activate', function (event) {
         },
       })
     );
-    app.get('*', (req, res) => {
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
       if (req.path === '/api' || req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'API route not found', code: 'API_ROUTE_NOT_FOUND' });
         return;

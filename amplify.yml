@@ -7,6 +7,7 @@ frontend:
     build:
       commands:
         - npm run build
+        - node scripts/build-vercel-api.mjs
         - node scripts/build-amplify.mjs
   artifacts:
     # AWS Amplify Hosting WEB_COMPUTE deployment spec (.amplify-hosting/deploy-manifest.json):

@@ -1,4 +1,5 @@
-import { getAuthHeader } from '../lib/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { CartItem, CustomerProfile, RetailerProfile, Shop } from '../types/opm';
 import {
   INDIAN_STATE_ALIASES,
@@ -8,7 +9,6 @@ import {
   parseStructuredIndianAddress,
 } from './indianAddress';
 import { computeCustomerOrderGstSummary } from './gstCalculator';
-import { fetchApiJson } from './apiClient';
 
 export function isValidLatLng(lat: number, lng: number): boolean {
   return (
@@ -408,13 +408,109 @@ function buildGeocodeKey(params: {
   ].join('|');
 }
 
-async function fetchJsonWithTimeout<T>(
+interface NominatimAddress {
+  house_number?: string;
+  road?: string;
+  suburb?: string;
+  neighbourhood?: string;
+  village?: string;
+  hamlet?: string;
+  town?: string;
+  city?: string;
+  municipality?: string;
+  county?: string;
+  state_district?: string;
+  state?: string;
+  postcode?: string;
+  country?: string;
+}
+
+interface NominatimItem {
+  place_id?: number | string;
+  osm_type?: string;
+  osm_id?: number | string;
+  lat?: string;
+  lon?: string;
+  display_name?: string;
+  type?: string;
+  class?: string;
+  address?: NominatimAddress;
+}
+
+async function fetchPublicJson<T>(
   url: string,
-  init: RequestInit,
-  timeoutMs = 10000
+  options?: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<{ res: Response; data: T }> {
-  const { res, data } = await fetchApiJson<T>(url, { ...init, timeoutMs });
-  return { res, data };
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (options?.signal) {
+    if (options.signal.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    options.signal.addEventListener('abort', onAbort, { once: true });
+  }
+  const timer = globalThis.setTimeout(() => controller.abort(), options?.timeoutMs ?? 10000);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    const data = (text ? JSON.parse(text) : {}) as T;
+    return { res, data };
+  } finally {
+    globalThis.clearTimeout(timer);
+    if (options?.signal) {
+      options.signal.removeEventListener('abort', onAbort);
+    }
+  }
+}
+
+function mapNominatimToSuggestion(item: NominatimItem): AddressSuggestion | null {
+  const lat = Number(item.lat);
+  const lng = Number(item.lon);
+  if (!isValidLatLng(lat, lng)) return null;
+  const addr = item.address || {};
+  const villageLocality = addr.village || addr.hamlet || addr.suburb || addr.neighbourhood || '';
+  const town = addr.town || addr.municipality || '';
+  const city = addr.city || town || villageLocality || addr.state_district || '';
+  const district = addr.state_district || addr.county || city;
+  const state = normalizeIndianState(addr.state || '') || addr.state || '';
+  const pincodeMatch = String(addr.postcode || '').match(/[1-9]\d{5}/);
+  const pincode = pincodeMatch ? pincodeMatch[0] : '';
+  const streetParts = [addr.house_number, addr.road, villageLocality].filter(Boolean);
+  const formatted = item.display_name || [streetParts.join(', '), city, state, pincode].filter(Boolean).join(', ');
+  const placeId = item.place_id !== undefined ? `nom_${item.place_id}` : `nom_${lat.toFixed(5)}_${lng.toFixed(5)}`;
+  const type = String(item.type || item.class || '').toLowerCase();
+  const matchPrecision: AddressSuggestion['matchPrecision'] =
+    type.includes('house') || type.includes('building')
+      ? 'exact'
+      : type.includes('road') || type.includes('street')
+        ? 'street'
+        : villageLocality || addr.suburb
+          ? 'locality'
+          : 'coarse';
+  return {
+    id: placeId,
+    placeId,
+    needsPlaceDetails: false,
+    formatted,
+    addressLine1: streetParts.join(', ') || formatted.split(',')[0]?.trim() || city,
+    villageLocality: villageLocality || undefined,
+    town: town || undefined,
+    city,
+    tehsil: addr.county || undefined,
+    district,
+    state,
+    pincode,
+    lat,
+    lng,
+    resultType: item.type || item.class,
+    matchPrecision,
+    confidence: matchPrecision === 'exact' ? 0.9 : matchPrecision === 'street' ? 0.8 : 0.65,
+    requiresPinConfirmation: matchPrecision === 'coarse',
+  };
 }
 
 export async function geocodeAddressViaServer(params: {
@@ -436,42 +532,73 @@ export async function geocodeAddressViaServer(params: {
   if (pending) return pending;
 
   const req = (async (): Promise<GeocodedResult> => {
-    const headers = await getAuthHeader();
-    const { res, data } = await fetchJsonWithTimeout<Partial<GeocodedResult> & { error?: string }>(
-      '/api/maps/geocode',
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          ...params,
-          query: params.query || params.address || '',
-          pincode: params.pincode || '',
-        }),
-      },
-      10000
-    );
-    if (!res.ok || typeof data.lat !== 'number' || typeof data.lng !== 'number') {
-      throw new Error(data.error || 'Could not resolve address coordinates.');
+    const cleanPin = (params.pincode || '').trim();
+    const rawParts = [
+      params.query || params.address,
+      params.city,
+      params.tehsil,
+      params.district,
+      params.state,
+      cleanPin,
+      'India',
+    ]
+      .map((s) => String(s || '').trim())
+      .filter(Boolean);
+    const fullQuery = normalizeIndianAddressForSearch(rawParts.join(', '));
+    const fallbackQuery = [params.city, params.district, params.state, cleanPin, 'India']
+      .map((s) => String(s || '').trim())
+      .filter(Boolean)
+      .join(', ');
+
+    const queryNominatim = async (q: string): Promise<AddressSuggestion[]> => {
+      if (!q || q.length < 3) return [];
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&limit=5&q=${encodeURIComponent(q)}`;
+      const { res, data } = await fetchPublicJson<NominatimItem[]>(url, { timeoutMs: 10000 });
+      if (!res.ok || !Array.isArray(data)) return [];
+      return data
+        .map(mapNominatimToSuggestion)
+        .filter((item): item is AddressSuggestion => Boolean(item));
+    };
+
+    let suggestions = await queryNominatim(fullQuery);
+    if (suggestions.length === 0 && fallbackQuery && fallbackQuery !== fullQuery) {
+      suggestions = await queryNominatim(fallbackQuery);
     }
+    if (suggestions.length === 0 && /^[1-9]\d{5}$/.test(cleanPin)) {
+      suggestions = await queryNominatim(`${cleanPin}, India`);
+    }
+
+    if (suggestions.length === 0) {
+      throw new Error('Could not resolve address coordinates from OpenStreetMap.');
+    }
+
+    const best = suggestions[0];
+    const precision: GeocodedResult['precision'] =
+      best.matchPrecision === 'exact'
+        ? 'rooftop'
+        : best.matchPrecision === 'street'
+          ? 'street'
+          : best.matchPrecision === 'locality'
+            ? 'locality'
+            : 'coarse';
     const result: GeocodedResult = {
-      placeId: data.placeId,
-      lat: data.lat,
-      lng: data.lng,
-      formattedAddress: data.formattedAddress,
-      villageLocality: data.villageLocality,
-      town: data.town,
-      city: data.city,
-      tehsil: data.tehsil,
-      district: data.district,
-      state: data.state,
-      pincode: data.pincode,
-      provider: data.provider,
-      precision: data.precision,
-      resultType: data.resultType,
-      confidence: data.confidence,
-      requiresPinConfirmation: data.requiresPinConfirmation,
-      candidates: Array.isArray(data.candidates) ? data.candidates : undefined,
-      warning: data.warning,
+      placeId: best.placeId,
+      lat: best.lat,
+      lng: best.lng,
+      formattedAddress: best.formatted,
+      villageLocality: best.villageLocality,
+      town: best.town,
+      city: best.city || params.city,
+      tehsil: best.tehsil || params.tehsil,
+      district: best.district || params.district,
+      state: best.state || params.state,
+      pincode: best.pincode || cleanPin,
+      provider: 'osm-nominatim-direct',
+      precision,
+      resultType: best.resultType,
+      confidence: best.confidence,
+      requiresPinConfirmation: best.requiresPinConfirmation,
+      candidates: suggestions,
     };
     geocodeStore.set(key, result, GEO_TTL_MS);
     return result;
@@ -501,21 +628,30 @@ export async function reverseGeocodeViaServer(
   if (pending) return pending;
 
   const req = (async (): Promise<ReverseGeocodeResult> => {
-    const headers = await getAuthHeader();
-    const { res, data } = await fetchJsonWithTimeout<ReverseGeocodeResult & { error?: string }>(
-      '/api/maps/reverse',
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ lat, lng }),
-      },
-      10000
-    );
-    if (!res.ok) {
-      throw new Error(data.error || 'Could not detect address from GPS coordinates.');
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lng))}`;
+    const { res, data } = await fetchPublicJson<NominatimItem>(url, { timeoutMs: 10000 });
+    if (!res.ok || !data || (!data.display_name && !data.address)) {
+      throw new Error('Could not detect address from GPS coordinates.');
     }
-    reverseStore.set(key, data, REV_TTL_MS);
-    return data;
+    const mapped = mapNominatimToSuggestion({ ...data, lat: String(lat), lon: String(lng) });
+    const addr = data.address || {};
+    const pincodeMatch = String(addr.postcode || '').match(/[1-9]\d{5}/);
+    const result: ReverseGeocodeResult = {
+      lat,
+      lng,
+      formattedAddress: mapped?.formatted || data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      addressLine1: mapped?.addressLine1 || data.display_name?.split(',')[0]?.trim() || '',
+      villageLocality: mapped?.villageLocality,
+      town: mapped?.town,
+      city: mapped?.city || '',
+      tehsil: mapped?.tehsil,
+      district: mapped?.district || '',
+      state: mapped?.state || '',
+      pincode: mapped?.pincode || (pincodeMatch ? pincodeMatch[0] : ''),
+      provider: 'osm-nominatim-direct',
+    };
+    reverseStore.set(key, result, REV_TTL_MS);
+    return result;
   })().finally(() => {
     inFlightRev.delete(key);
   });
@@ -528,6 +664,18 @@ export function getCachedIndianPincode(pin: string): IndianPincodeInfo | null {
   const cleanPin = pin.trim();
   if (!/^[1-9]\d{5}$/.test(cleanPin)) return null;
   return pincodeStore.get(cleanPin);
+}
+
+interface IndiaPostResponseItem {
+  Status?: string;
+  Message?: string;
+  PostOffice?: Array<{
+    Name?: string;
+    Block?: string;
+    District?: string;
+    State?: string;
+    Pincode?: string;
+  }>;
 }
 
 export async function lookupIndianPincodeViaServer(pin: string): Promise<IndianPincodeInfo> {
@@ -545,28 +693,51 @@ export async function lookupIndianPincodeViaServer(pin: string): Promise<IndianP
   if (pending) return pending;
 
   const req = (async (): Promise<IndianPincodeInfo> => {
-    const headers = await getAuthHeader();
-    const { res, data } = await fetchJsonWithTimeout<Partial<IndianPincodeInfo> & { error?: string }>(
-      `/api/india/pincode/${encodeURIComponent(cleanPin)}`,
-      {
-        method: 'GET',
-        headers,
-      },
-      10000
+    const { res, data } = await fetchPublicJson<IndiaPostResponseItem[]>(
+      `https://api.postalpincode.in/pincode/${encodeURIComponent(cleanPin)}`,
+      { timeoutMs: 10000 }
     );
-    if (!res.ok) {
-      throw new Error(data.error || `Details not found for PIN code ${cleanPin}.`);
+    const first = Array.isArray(data) ? data[0] : undefined;
+    const offices = first?.Status === 'Success' && Array.isArray(first.PostOffice) ? first.PostOffice : [];
+    if (!res.ok || offices.length === 0) {
+      throw new Error(first?.Message || `Details not found for PIN code ${cleanPin}.`);
     }
+
+    const primary = offices[0];
+    const city = String(primary.Block && primary.Block !== 'NA' ? primary.Block : primary.District || primary.Name || '').trim();
+    const tehsil = String(primary.Block && primary.Block !== 'NA' ? primary.Block : '').trim();
+    const district = String(primary.District || city).trim();
+    const state = normalizeIndianState(String(primary.State || '').trim()) || String(primary.State || '').trim();
+    const localities = Array.from(
+      new Set(offices.map((o) => String(o.Name || '').trim()).filter(Boolean))
+    ).slice(0, 15);
+
+    let lat = 0;
+    let lng = 0;
+    let formattedAddress = [localities[0], district, state, cleanPin, 'India'].filter(Boolean).join(', ');
+    try {
+      const geoUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&limit=1&postalcode=${encodeURIComponent(cleanPin)}`;
+      const geoResp = await fetchPublicJson<NominatimItem[]>(geoUrl, { timeoutMs: 6000 });
+      const geoHit = Array.isArray(geoResp.data) ? geoResp.data[0] : undefined;
+      if (geoHit && isValidLatLng(Number(geoHit.lat), Number(geoHit.lon))) {
+        lat = Number(geoHit.lat);
+        lng = Number(geoHit.lon);
+        if (geoHit.display_name) formattedAddress = geoHit.display_name;
+      }
+    } catch {
+      // PIN metadata from India Post is still valid without centroid coords
+    }
+
     const info: IndianPincodeInfo = {
-      pincode: data.pincode || cleanPin,
-      city: data.city || '',
-      tehsil: data.tehsil || '',
-      district: data.district || '',
-      state: data.state || '',
-      localities: Array.isArray(data.localities) ? data.localities : [],
-      lat: Number(data.lat || 0),
-      lng: Number(data.lng || 0),
-      formattedAddress: data.formattedAddress || '',
+      pincode: cleanPin,
+      city,
+      tehsil,
+      district,
+      state,
+      localities,
+      lat,
+      lng,
+      formattedAddress,
     };
     pincodeStore.set(cleanPin, info, PIN_TTL_MS);
     return info;
@@ -597,41 +768,27 @@ export function getCachedAutocomplete(text: string): {
 
 export async function resolvePlaceDetailsViaServer(
   placeId: string,
-  sessionToken?: string
+  _sessionToken?: string
 ): Promise<AddressSuggestion> {
-  const headers = await getAuthHeader();
-  const { res, data } = await fetchJsonWithTimeout<Partial<AddressSuggestion> & { error?: string }>(
-    '/api/maps/place-details',
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ placeId, sessionToken: sessionToken || '' }),
-    },
-    10000
-  );
-  if (!res.ok || typeof data.lat !== 'number' || typeof data.lng !== 'number' || !isValidLatLng(data.lat, data.lng)) {
-    throw new Error(data.error || 'Unable to load coordinates for the selected address.');
+  // Check cached autocomplete entries first (OSM Nominatim returns full lat/lng directly)
+  for (const entry of autocompleteMemCache.values()) {
+    const match = entry.value.suggestions.find((s) => s.placeId === placeId || s.id === placeId);
+    if (match && isValidLatLng(match.lat, match.lng)) {
+      return match;
+    }
   }
-  return {
-    id: data.id || placeId,
-    placeId: data.placeId || placeId,
-    needsPlaceDetails: false,
-    formatted: data.formatted || data.addressLine1 || data.city || '',
-    addressLine1: data.addressLine1 || data.formatted || data.city || '',
-    villageLocality: data.villageLocality,
-    town: data.town,
-    city: data.city || '',
-    tehsil: data.tehsil,
-    district: data.district || '',
-    state: data.state || '',
-    pincode: data.pincode || '',
-    lat: data.lat,
-    lng: data.lng,
-    resultType: data.resultType,
-    matchPrecision: data.matchPrecision,
-    confidence: data.confidence,
-    requiresPinConfirmation: data.requiresPinConfirmation,
-  };
+  const cleanId = placeId.replace(/^nom_/, '').trim();
+  if (/^\d+$/.test(cleanId)) {
+    const { res, data } = await fetchPublicJson<NominatimItem[]>(
+      `https://nominatim.openstreetmap.org/lookup?format=jsonv2&addressdetails=1&osm_ids=N${cleanId},W${cleanId},R${cleanId}`,
+      { timeoutMs: 8000 }
+    );
+    if (res.ok && Array.isArray(data) && data[0]) {
+      const mapped = mapNominatimToSuggestion(data[0]);
+      if (mapped) return mapped;
+    }
+  }
+  throw new Error('Unable to load coordinates for the selected address. Please search again or pin on the map.');
 }
 
 export async function autocompleteAddressViaServer(
@@ -662,30 +819,27 @@ export async function autocompleteAddressViaServer(
 
   const runFetch = (async () => {
     try {
-      const headers = await getAuthHeader();
-      const { res, data } = await fetchApiJson<{
-        configured?: boolean;
-        provider?: string;
-        suggestions?: AddressSuggestion[];
-        error?: string;
-      }>('/api/maps/autocomplete', {
-        method: 'POST',
-        headers,
+      const normalized = normalizeIndianAddressForSearch(trimmed);
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&limit=6&q=${encodeURIComponent(normalized || trimmed)}`;
+      const { res, data } = await fetchPublicJson<NominatimItem[]>(url, {
         signal,
         timeoutMs: 10000,
-        body: JSON.stringify({ text: trimmed, sessionToken: sessionToken || '' }),
       });
-      if (!res.ok) {
+      if (!res.ok || !Array.isArray(data)) {
         return {
-          configured: false,
+          configured: true,
+          provider: 'osm-nominatim-direct',
           suggestions: [],
-          error: data.error || 'Address search service temporarily unavailable.',
+          error: 'Address search service temporarily unavailable.',
         };
       }
+      const suggestions = data
+        .map(mapNominatimToSuggestion)
+        .filter((s): s is AddressSuggestion => Boolean(s));
       const result = {
-        configured: Boolean(data.configured),
-        provider: data.provider,
-        suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
+        configured: true,
+        provider: 'osm-nominatim-direct',
+        suggestions,
       };
       if (result.suggestions.length > 0 && !sessionToken) {
         if (autocompleteMemCache.size >= 150) {
@@ -700,7 +854,8 @@ export async function autocompleteAddressViaServer(
         throw err;
       }
       return {
-        configured: false,
+        configured: true,
+        provider: 'osm-nominatim-direct',
         suggestions: [],
         error: err instanceof Error ? err.message : 'Unable to search Indian addresses right now.',
       };
@@ -1009,77 +1164,76 @@ export async function fetchRoadDistancesBatchViaServer(params: {
     };
   };
 
-  for (let i = 0; i < uncached.length; i += 50) {
-    const chunk = uncached.slice(i, i + 50);
-    const timeoutController = new AbortController();
-    let timedOut = false;
-    const onExternalAbort = () => timeoutController.abort();
-    if (params.signal) {
-      if (params.signal.aborted) {
-        throw new DOMException('Aborted', 'AbortError');
-      }
-      params.signal.addEventListener('abort', onExternalAbort, { once: true });
-    }
-    const timer = globalThis.setTimeout(() => {
-      timedOut = true;
-      timeoutController.abort();
-    }, 10000);
+  for (let i = 0; i < uncached.length; i += 25) {
+    const chunk = uncached.slice(i, i + 25);
     try {
-      const headers = await getAuthHeader();
-      const { res, data } = await fetchApiJson<{
-        results?: RoadDistanceResult[];
-        routingServiceError?: string | null;
-        error?: string;
-      }>('/api/routing/road-distances', {
-        method: 'POST',
-        headers,
-        signal: timeoutController.signal,
-        body: JSON.stringify({
-          originLat: params.originLat,
-          originLng: params.originLng,
-          destinations: chunk,
-        }),
-      });
-      if (!res.ok) {
-        throw new Error(data.error || 'Unable to calculate road distances from routing service.');
+      // OSRM Table API: origin at index 0, destinations at indices 1..N
+      const coordParts = [
+        `${params.originLng.toFixed(6)},${params.originLat.toFixed(6)}`,
+        ...chunk.map((c) => `${c.lng.toFixed(6)},${c.lat.toFixed(6)}`),
+      ].join(';');
+      const destIndices = chunk.map((_, idx) => idx + 1).join(';');
+      const osrmUrl = `https://router.project-osrm.org/table/v1/driving/${coordParts}?sources=0&destinations=${destIndices}&annotations=distance,duration`;
+      const { res, data } = await fetchPublicJson<{
+        code?: string;
+        distances?: Array<Array<number | null>>;
+        durations?: Array<Array<number | null>>;
+        message?: string;
+      }>(osrmUrl, { signal: params.signal, timeoutMs: 10000 });
+
+      if (!res.ok || data.code !== 'Ok' || !Array.isArray(data.distances?.[0])) {
+        throw new Error(data.message || 'OSRM routing service returned no matrix data.');
       }
-      if (data.routingServiceError) {
-        routingServiceError = data.routingServiceError;
-      }
-      const coordById = new Map(chunk.map((c) => [c.id, c]));
-      for (const item of data.results || []) {
-        const coords = coordById.get(item.id);
-        if (item.routeAvailable && item.roadDistanceKm !== null) {
+
+      const distRow = data.distances[0];
+      const durRow = data.durations?.[0] || [];
+      chunk.forEach((coords, idx) => {
+        const distMeters = distRow[idx];
+        const durSeconds = durRow[idx];
+        const straightLineKm = calculateDistanceKm(
+          params.originLat,
+          params.originLng,
+          coords.lat,
+          coords.lng
+        );
+        if (typeof distMeters === 'number' && Number.isFinite(distMeters) && distMeters >= 0) {
+          const roadDistanceKm = Math.round((distMeters / 1000) * 10) / 10;
+          const durationMinutes =
+            typeof durSeconds === 'number' && Number.isFinite(durSeconds)
+              ? Math.max(1, Math.round(durSeconds / 60))
+              : Math.max(1, Math.round(roadDistanceKm * 2.5));
           const enriched: RoadDistanceResult = {
-            ...item,
+            id: coords.id,
+            straightLineKm,
+            roadDistanceKm,
+            durationMinutes,
+            within15KmRoad: roadDistanceKm <= 15,
+            routeAvailable: true,
+            provider: 'osrm-direct',
             distanceSource: 'routing-api',
             isEstimated: false,
           };
-          resultsById[item.id] = enriched;
-          if (coords) {
-            roadMetricsStore.set(
-              clientRoadKey(params.originLat, params.originLng, coords.lat, coords.lng),
-              enriched,
-              CLIENT_ROAD_CACHE_TTL_MS
-            );
-          }
-        } else if (coords) {
-          resultsById[item.id] = buildHonestStraightLineFallbackMetric(
-            item.id,
-            coords.lat,
-            coords.lng,
-            item.error
+          resultsById[coords.id] = enriched;
+          roadMetricsStore.set(
+            clientRoadKey(params.originLat, params.originLng, coords.lat, coords.lng),
+            enriched,
+            CLIENT_ROAD_CACHE_TTL_MS
           );
         } else {
-          resultsById[item.id] = item;
+          resultsById[coords.id] = buildHonestStraightLineFallbackMetric(
+            coords.id,
+            coords.lat,
+            coords.lng,
+            'No drivable road path returned for this destination.'
+          );
         }
-      }
+      });
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError' && !timedOut) {
+      if (err instanceof DOMException && err.name === 'AbortError' && params.signal?.aborted) {
         throw err;
       }
       routingServiceError =
-        timedOut
+        err instanceof DOMException && err.name === 'AbortError'
           ? 'Road routing service timed out; showing GPS straight-line distance.'
           : err instanceof Error
             ? err.message
@@ -1091,11 +1245,6 @@ export async function fetchRoadDistancesBatchViaServer(params: {
           coords.lng,
           routingServiceError
         );
-      }
-    } finally {
-      globalThis.clearTimeout(timer);
-      if (params.signal) {
-        params.signal.removeEventListener('abort', onExternalAbort);
       }
     }
   }
@@ -1123,28 +1272,27 @@ export async function fetchMotorcycleRouteViaServer(params: {
   if (pending) return pending;
 
   const req = (async (): Promise<MotorcycleRouteResult> => {
-    const headers = await getAuthHeader();
-    const { res, data } = await fetchApiJson<{
-      distanceKm?: number;
-      roadDistanceKm?: number;
-      durationMinutes?: number;
-      coordinates?: Array<[number, number]>;
-      provider?: string;
-      error?: string;
-    }>('/api/route', {
-      method: 'POST',
-      headers,
-      timeoutMs: 12000,
-      body: JSON.stringify(params),
-    });
-    if (!res.ok || !Array.isArray(data.coordinates)) {
-      throw new Error(data.error || 'Unable to load road directions.');
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${params.fromLng.toFixed(6)},${params.fromLat.toFixed(6)};${params.toLng.toFixed(6)},${params.toLat.toFixed(6)}?overview=full&geometries=geojson`;
+    const { res, data } = await fetchPublicJson<{
+      code?: string;
+      message?: string;
+      routes?: Array<{
+        distance?: number;
+        duration?: number;
+        geometry?: { coordinates?: Array<[number, number]> };
+      }>;
+    }>(osrmUrl, { timeoutMs: 12000 });
+    const route = res.ok && data.code === 'Ok' ? data.routes?.[0] : undefined;
+    const rawCoords = route?.geometry?.coordinates;
+    if (!route || !Array.isArray(rawCoords) || rawCoords.length === 0) {
+      throw new Error(data.message || 'Unable to load road directions.');
     }
     const routeResult: MotorcycleRouteResult = {
-      distanceKm: Number(data.roadDistanceKm ?? data.distanceKm ?? 0),
-      durationMinutes: Number(data.durationMinutes || 1),
-      coordinates: data.coordinates,
-      provider: data.provider,
+      distanceKm: Math.round((Number(route.distance || 0) / 1000) * 10) / 10,
+      durationMinutes: Math.max(1, Math.round(Number(route.duration || 60) / 60)),
+      // OSRM returns [lng, lat]; app expects [lat, lng]
+      coordinates: rawCoords.map(([lng, lat]) => [lat, lng] as [number, number]),
+      provider: 'osrm-direct',
     };
     if (routeMemCache.size >= 120) {
       const oldest = routeMemCache.keys().next().value;
@@ -1179,46 +1327,146 @@ export async function fetchServerOrderQuote(params: {
   if (!isValidLatLng(params.customerLat, params.customerLng) || !isValidLatLng(params.shop.lat, params.shop.lng)) {
     throw new Error('Valid GPS coordinates are required for customer and shop before ordering.');
   }
-  const headers = await getAuthHeader();
-  const { res, data } = await fetchApiJson<{
-    distanceKm: number;
-    roadDistanceKm?: number;
-    straightLineKm?: number;
-    durationMinutes?: number;
-    subtotal: number;
-    gstAmount: number;
-    deliveryCharge: number;
-    totalAmount: number;
-    error?: string;
-  }>('/api/orders/quote', {
-    method: 'POST',
-    headers,
-    timeoutMs: 12000,
-    body: JSON.stringify({
-      shopLat: params.shop.lat,
-      shopLng: params.shop.lng,
-      customerLat: params.customerLat,
-      customerLng: params.customerLng,
-      coverageAreaKm: params.shop.coverageAreaKm,
-      fare5Km: params.shop.fare5Km,
-      fare10Km: params.shop.fare10Km,
-      fare15Km: params.shop.fare15Km,
-      deliveryExtraPerKm: params.shop.deliveryExtraPerKm,
-      deliveryMode: params.deliveryMode,
-      items: params.cart.map((c) => ({
-        name: c.name,
-        saleRate: c.basePrice ?? c.pricePerUnit,
-        quantity: c.quantity,
-        gstPercent: Number.isFinite(c.gstPercent) ? c.gstPercent : 0,
-        gstInclusive: Boolean(c.gstInclusive),
-        finalPrice: c.finalPrice,
-      })),
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(data.error || 'Order validation failed on server.');
+
+  // Authoritatively re-read shop & cart material docs directly from Firestore Web SDK
+  let shopForPricing: Shop = params.shop;
+  if (params.shop.id) {
+    try {
+      const shopSnap = await getDoc(doc(db, 'shops', params.shop.id));
+      if (shopSnap.exists()) {
+        const sData = shopSnap.data();
+        shopForPricing = {
+          ...params.shop,
+          lat: Number.isFinite(Number(sData.lat)) ? Number(sData.lat) : params.shop.lat,
+          lng: Number.isFinite(Number(sData.lng)) ? Number(sData.lng) : params.shop.lng,
+          coverageAreaKm: Number.isFinite(Number(sData.coverageAreaKm))
+            ? Number(sData.coverageAreaKm)
+            : params.shop.coverageAreaKm,
+          fare5Km: Number.isFinite(Number(sData.fare5Km)) ? Number(sData.fare5Km) : params.shop.fare5Km,
+          fare10Km: Number.isFinite(Number(sData.fare10Km)) ? Number(sData.fare10Km) : params.shop.fare10Km,
+          fare15Km: Number.isFinite(Number(sData.fare15Km)) ? Number(sData.fare15Km) : params.shop.fare15Km,
+          deliveryBaseFee: Number.isFinite(Number(sData.deliveryBaseFee))
+            ? Number(sData.deliveryBaseFee)
+            : params.shop.deliveryBaseFee,
+          deliveryExtraPerKm: Number.isFinite(Number(sData.deliveryExtraPerKm))
+            ? Number(sData.deliveryExtraPerKm)
+            : params.shop.deliveryExtraPerKm,
+          state: typeof sData.state === 'string' && sData.state ? sData.state : params.shop.state,
+          gstNumber:
+            typeof sData.gstNumber === 'string' && sData.gstNumber
+              ? sData.gstNumber
+              : params.shop.gstNumber,
+        };
+      }
+    } catch {
+      // Proceed with loaded shop snapshot if direct read fails transiently
+    }
   }
-  return data;
+
+  const verifiedCart = await Promise.all(
+    params.cart.map(async (item) => {
+      if (!params.shop.id || !item.materialId) return item;
+      try {
+        const matSnap = await getDoc(doc(db, 'shops', params.shop.id, 'materials', item.materialId));
+        if (!matSnap.exists()) return item;
+        const m = matSnap.data();
+        const variantList = Array.isArray(m.variants) ? m.variants : [];
+        const matchedVariant = item.variantId
+          ? variantList.find((v: Record<string, unknown>) => String(v?.id || '') === item.variantId)
+          : undefined;
+        const rawRate = matchedVariant
+          ? Number(matchedVariant.pricePerUnit ?? matchedVariant.price ?? item.pricePerUnit)
+          : Number(m.pricePerUnit ?? item.pricePerUnit);
+        const rawBase = matchedVariant
+          ? Number(matchedVariant.basePrice ?? item.basePrice ?? rawRate)
+          : Number(m.basePrice ?? item.basePrice ?? rawRate);
+        const rawFinal = matchedVariant
+          ? Number(matchedVariant.finalPrice ?? item.finalPrice ?? rawRate)
+          : Number(m.finalPrice ?? item.finalPrice ?? rawRate);
+        const gstPercent = Number.isFinite(Number(m.gstPercent)) ? Number(m.gstPercent) : item.gstPercent;
+        const gstInclusive = typeof m.gstInclusive === 'boolean' ? m.gstInclusive : item.gstInclusive;
+        return {
+          ...item,
+          pricePerUnit: Number.isFinite(rawRate) && rawRate > 0 ? rawRate : item.pricePerUnit,
+          basePrice: Number.isFinite(rawBase) && rawBase > 0 ? rawBase : item.basePrice,
+          finalPrice: Number.isFinite(rawFinal) && rawFinal > 0 ? rawFinal : item.finalPrice,
+          gstPercent: Number.isFinite(gstPercent) ? gstPercent : 0,
+          gstInclusive,
+        };
+      } catch {
+        return item;
+      }
+    })
+  );
+
+  const straightLineKm = calculateDistanceKm(
+    params.customerLat,
+    params.customerLng,
+    shopForPricing.lat,
+    shopForPricing.lng
+  );
+  let roadDistanceKm: number | undefined;
+  let durationMinutes: number | undefined;
+  try {
+    const route = await fetchMotorcycleRouteViaServer({
+      fromLat: shopForPricing.lat,
+      fromLng: shopForPricing.lng,
+      toLat: params.customerLat,
+      toLng: params.customerLng,
+    });
+    if (Number.isFinite(route.distanceKm) && route.distanceKm > 0) {
+      roadDistanceKm = route.distanceKm;
+      durationMinutes = route.durationMinutes;
+    }
+  } catch {
+    // Straight-line Haversine distance remains the transparent fallback
+  }
+
+  const effectiveDistanceKm = roadDistanceKm ?? straightLineKm;
+  const maxCoverageKm = Number(shopForPricing.coverageAreaKm || 0);
+  if (
+    params.deliveryMode === 'standard' &&
+    maxCoverageKm > 0 &&
+    straightLineKm > maxCoverageKm
+  ) {
+    throw new Error(
+      `This shop delivers within ${maxCoverageKm} km. Your selected location is ${straightLineKm} km away.`
+    );
+  }
+
+  const deliveryCharge =
+    verifiedCart.length === 0 || params.deliveryMode === 'self-pickup'
+      ? 0
+      : calculateShopDeliveryFare(shopForPricing, effectiveDistanceKm);
+
+  const gstSummary = computeCustomerOrderGstSummary({
+    cart: verifiedCart.map((item) => ({
+      name: item.name,
+      unit: item.unit,
+      pricePerUnit: item.pricePerUnit,
+      basePrice: item.basePrice,
+      finalPrice: item.finalPrice,
+      gstPercent: Number.isFinite(item.gstPercent) ? item.gstPercent : 0,
+      gstInclusive: item.gstInclusive,
+      hsnCode: item.hsnCode,
+      quantity: item.quantity,
+    })),
+    deliveryCharge,
+    sellerState: shopForPricing.state,
+    sellerGstin: shopForPricing.gstNumber,
+    sellerAddress: shopForPricing.address,
+  });
+
+  return {
+    distanceKm: effectiveDistanceKm,
+    roadDistanceKm,
+    straightLineKm,
+    durationMinutes,
+    subtotal: gstSummary.subtotal,
+    gstAmount: gstSummary.gstAmount,
+    deliveryCharge: gstSummary.deliveryCharge,
+    totalAmount: gstSummary.totalAmount,
+  };
 }
 
 export async function requestNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {

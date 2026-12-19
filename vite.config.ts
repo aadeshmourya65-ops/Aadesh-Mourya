@@ -60,8 +60,9 @@ export default defineConfig(() => {
             {
               urlPattern: ({ request, url }) =>
                 request.mode === 'navigate' &&
-                !url.pathname.startsWith('/api/') &&
-                url.pathname !== '/firebase-messaging-sw.js',
+                url.pathname !== '/firebase-messaging-sw.js' &&
+                url.pathname !== '/api' &&
+                !url.pathname.startsWith('/api/'),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'opm-html-nav-cache',

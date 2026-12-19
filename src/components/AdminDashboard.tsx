@@ -2480,7 +2480,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     ) : (
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                     )}
-                    <span>{isHi ? 'सर्वर पर कुल सत्यापित करें' : 'Verify Totals on Server'}</span>
+                    <span>{isHi ? 'लाइव Firestore कुल सत्यापित करें' : 'Recalculate & Verify from Firestore'}</span>
                   </button>
                 )}
                 <button
@@ -2497,8 +2497,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {serverFinanceStamp && (
               <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-800">
                 {isHi
-                  ? `सर्वर वित्तीय रिपोर्ट ${new Date(serverFinanceStamp).toLocaleString('hi-IN')} पर सत्यापित की गई।`
-                  : `Server financial report verified at ${new Date(serverFinanceStamp).toLocaleString('en-IN')}.`}
+                  ? `वित्तीय रिपोर्ट लाइव Firestore डेटा से ${new Date(serverFinanceStamp).toLocaleString('hi-IN')} पर सत्यापित की गई।`
+                  : `Financial report verified from live Firestore data at ${new Date(serverFinanceStamp).toLocaleString('en-IN')}.`}
               </div>
             )}
 
