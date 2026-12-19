@@ -21,13 +21,13 @@ await build({
   logLevel: 'info',
 });
 
-// Post-build smoke test: verify api/index.cjs loads and responds cleanly in an isolated
+// Post-build smoke test: verify api/_handler.cjs loads and responds cleanly in an isolated
 // cwd with VERCEL=1 and NODE_ENV=production so broken bundles never ship silently.
 const smokeScript = `
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const handler = require(path.resolve(${JSON.stringify(path.join(apiDir, 'index.cjs'))}));
-if (typeof handler !== 'function') throw new Error('api/index.cjs must export a function');
+const handler = require(path.resolve(${JSON.stringify(path.join(apiDir, '_handler.cjs'))}));
+if (typeof handler !== 'function') throw new Error('api/_handler.cjs must export a function');
 function invoke(urlPath) {
   return new Promise((resolve, reject) => {
     const req = new EventEmitter();
@@ -61,11 +61,17 @@ function invoke(urlPath) {
 (async () => {
   const h = await invoke('/api/health');
   if (h.status !== 200) throw new Error('/api/health returned ' + h.status + ': ' + h.body);
+  const hr = await invoke('/api/index?__opm_path=health');
+  if (hr.status !== 200) throw new Error('/api/index?__opm_path=health returned ' + hr.status + ': ' + hr.body);
   const f = await invoke('/api/fcm/public-config');
   if (f.status !== 200) throw new Error('/api/fcm/public-config returned ' + f.status + ': ' + f.body);
   const a = await invoke('/api/admin/verify');
   if (a.status !== 401) throw new Error('/api/admin/verify expected 401, got ' + a.status);
-  console.log('[build-vercel-api] smoke test passed (health=200, fcm=200, admin/verify=401)');
+  const ah = await invoke('/api/admin/api-health');
+  if (ah.status !== 401) throw new Error('/api/admin/api-health expected 401, got ' + ah.status);
+  const nf = await invoke('/api/does-not-exist');
+  if (nf.status !== 404) throw new Error('/api/does-not-exist expected 404, got ' + nf.status);
+  console.log('[build-vercel-api] smoke test passed (health=200, rewrite=200, fcm=200, admin=401, badApi=404)');
   process.exit(0);
 })().catch((err) => { console.error(err); process.exit(1); });
 `;

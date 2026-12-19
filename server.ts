@@ -216,8 +216,8 @@ self.addEventListener('activate', function (event) {
       })
     );
     app.get('*', (req, res) => {
-      if (req.path.startsWith('/api/')) {
-        res.status(404).json({ error: 'API route not found' });
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
+        res.status(404).json({ error: 'API route not found', code: 'API_ROUTE_NOT_FOUND' });
         return;
       }
       if (isAssetOrModulePath(req.path)) {

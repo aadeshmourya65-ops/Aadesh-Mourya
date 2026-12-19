@@ -6,8 +6,9 @@ import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { getBarcodeProviderStatus } from '../server/barcodeLookupService.ts';
 import { runLiveApiHealthChecks } from '../server/apiHealthService.ts';
+import { extractNonJsonErrorMessage } from '../src/utils/apiClient.ts';
 
-test('api/index.cjs serves health, public FCM config, auth guards, and JSON 404 without leaking secrets', async () => {
+test('api/_handler.cjs serves health, public FCM config, auth guards, Amplify CORS, and JSON 404 without leaking secrets', async () => {
   const prevVercel = process.env.VERCEL;
   const prevNodeEnv = process.env.NODE_ENV;
   process.env.VERCEL = '1';
@@ -15,7 +16,7 @@ test('api/index.cjs serves health, public FCM config, auth guards, and JSON 404 
 
   try {
     const require = createRequire(import.meta.url);
-    const handler = require(path.resolve(process.cwd(), 'api/index.cjs')) as (
+    const handler = require(path.resolve(process.cwd(), 'api/_handler.cjs')) as (
       req: http.IncomingMessage,
       res: http.ServerResponse
     ) => Promise<void>;
@@ -71,10 +72,21 @@ test('api/index.cjs serves health, public FCM config, auth guards, and JSON 404 
         assert.match(json.error || '', /Authorization/i);
       }
 
+      const corsRes = await fetch(`${base}/api/health`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://opg-mart.amplify.app' },
+      });
+      assert.equal(corsRes.status, 204);
+      assert.equal(corsRes.headers.get('access-control-allow-origin'), 'https://opg-mart.amplify.app');
+
       const missingRes = await fetch(`${base}/api/does-not-exist`);
       assert.equal(missingRes.status, 404);
       const missingJson = (await missingRes.json()) as { code?: string };
       assert.equal(missingJson.code, 'API_ROUTE_NOT_FOUND');
+
+      const msg = extractNonJsonErrorMessage(404, 'Not Found', 'https://opg-mart.amplify.app/api/health');
+      assert.match(msg, /\/api\/health/);
+      assert.match(msg, /VITE_API_BASE_URL/);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((err) => (err ? reject(err) : resolve()))

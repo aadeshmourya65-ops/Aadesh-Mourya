@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { auth, db, getAuthHeader } from '../lib/firebase';
-import { fetchApiJson } from '../utils/apiClient';
+import { fetchApiJson, getApiBaseUrl } from '../utils/apiClient';
 import type { FcmClientDiagnostics } from '../types/opm';
 
 export type ApiHealthStatus = 'healthy' | 'degraded' | 'error' | 'not_configured';
@@ -132,7 +132,7 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
     {
       const t0 = performance.now();
       try {
-        const { res, data } = await fetchApiJson<{ ok?: boolean; sdkErrors?: string[] }>(
+        const { res, data } = await fetchApiJson<{ ok?: boolean; error?: string; sdkErrors?: string[] }>(
           '/api/health',
           { timeoutMs: 7000 }
         );
@@ -160,9 +160,14 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
             latencyMs,
             httpStatus: res.status,
             errorDetails:
-              data?.sdkErrors?.join(' | ') || `Backend health reported ok=${String(data?.ok)} (HTTP ${res.status})`,
+              data?.error ||
+              data?.sdkErrors?.join(' | ') ||
+              `Backend health reported ok=${String(data?.ok)} (HTTP ${res.status})`,
             lastSuccessfulCheck: getLastClientSuccess('client-api-health'),
-            requiredAction: 'Inspect Vercel/server runtime logs and SDK errors listed above.',
+            requiredAction:
+              res.status === 404
+                ? 'Backend API is not mounted at this URL. On AWS Amplify switch to WEB_COMPUTE with amplify.yml or set VITE_API_BASE_URL.'
+                : 'Inspect server runtime logs and SDK errors listed above.',
           });
         }
       } catch (err) {
@@ -177,7 +182,119 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
           errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/health',
           lastSuccessfulCheck: getLastClientSuccess('client-api-health'),
           requiredAction:
-            'Verify backend server is running and VITE_API_BASE_URL / Vercel rewrites are configured correctly.',
+            'Verify Express/Node backend is running at the active API origin (AWS Amplify WEB_COMPUTE or VITE_API_BASE_URL).',
+        });
+      }
+    }
+
+    // 1b. Browser -> Backend /api/fcm/public-config
+    {
+      const t0 = performance.now();
+      try {
+        const { res, data } = await fetchApiJson<{ ok?: boolean; error?: string; vapidConfigured?: boolean }>(
+          '/api/fcm/public-config',
+          { timeoutMs: 7000 }
+        );
+        const latencyMs = Math.round(performance.now() - t0);
+        if (res.ok && data?.ok === true) {
+          results.push({
+            id: 'client-fcm-config',
+            name: 'Public FCM Config (/api/fcm/public-config)',
+            category: 'Client SDK',
+            status: data.vapidConfigured ? 'healthy' : 'degraded',
+            configured: Boolean(data.vapidConfigured),
+            latencyMs,
+            httpStatus: res.status,
+            errorDetails: data.vapidConfigured
+              ? null
+              : 'Endpoint responded, but VITE_FIREBASE_VAPID_KEY is missing on backend.',
+            lastSuccessfulCheck: saveClientSuccess('client-fcm-config', nowIso),
+            requiredAction: data.vapidConfigured
+              ? 'None — public push config endpoint is live.'
+              : 'Set VITE_FIREBASE_VAPID_KEY on backend server.',
+          });
+        } else {
+          results.push({
+            id: 'client-fcm-config',
+            name: 'Public FCM Config (/api/fcm/public-config)',
+            category: 'Client SDK',
+            status: 'error',
+            configured: false,
+            latencyMs,
+            httpStatus: res.status,
+            errorDetails: data?.error || `HTTP ${res.status}`,
+            lastSuccessfulCheck: getLastClientSuccess('client-fcm-config'),
+            requiredAction: 'Ensure backend API route GET /api/fcm/public-config is deployed and reachable.',
+          });
+        }
+      } catch (err) {
+        results.push({
+          id: 'client-fcm-config',
+          name: 'Public FCM Config (/api/fcm/public-config)',
+          category: 'Client SDK',
+          status: 'error',
+          configured: false,
+          latencyMs: Math.round(performance.now() - t0),
+          httpStatus: null,
+          errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/fcm/public-config',
+          lastSuccessfulCheck: getLastClientSuccess('client-fcm-config'),
+          requiredAction: 'Deploy backend API or configure VITE_API_BASE_URL.',
+        });
+      }
+    }
+
+    // 1c. Browser -> Backend /api/admin/verify
+    {
+      const t0 = performance.now();
+      try {
+        const headers = await getAuthHeader();
+        const { res, data } = await fetchApiJson<{ authorized?: boolean; error?: string }>(
+          '/api/admin/verify',
+          { headers, timeoutMs: 8000 }
+        );
+        const latencyMs = Math.round(performance.now() - t0);
+        if (res.ok && data?.authorized === true) {
+          results.push({
+            id: 'client-admin-verify',
+            name: 'Admin Auth Verify (/api/admin/verify)',
+            category: 'Client SDK',
+            status: 'healthy',
+            configured: true,
+            latencyMs,
+            httpStatus: res.status,
+            errorDetails: null,
+            lastSuccessfulCheck: saveClientSuccess('client-admin-verify', nowIso),
+            requiredAction: 'None — server verified Admin token.',
+          });
+        } else {
+          results.push({
+            id: 'client-admin-verify',
+            name: 'Admin Auth Verify (/api/admin/verify)',
+            category: 'Client SDK',
+            status: 'error',
+            configured: true,
+            latencyMs,
+            httpStatus: res.status,
+            errorDetails: data?.error || `HTTP ${res.status}`,
+            lastSuccessfulCheck: getLastClientSuccess('client-admin-verify'),
+            requiredAction:
+              res.status === 401 || res.status === 403
+                ? 'Sign in with the verified Admin account.'
+                : 'Check backend route GET /api/admin/verify and Firebase Admin Auth.',
+          });
+        }
+      } catch (err) {
+        results.push({
+          id: 'client-admin-verify',
+          name: 'Admin Auth Verify (/api/admin/verify)',
+          category: 'Client SDK',
+          status: 'error',
+          configured: true,
+          latencyMs: Math.round(performance.now() - t0),
+          httpStatus: null,
+          errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/admin/verify',
+          lastSuccessfulCheck: getLastClientSuccess('client-admin-verify'),
+          requiredAction: 'Deploy backend API or configure VITE_API_BASE_URL.',
         });
       }
     }
@@ -457,7 +574,7 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
               </span>
               <span className="inline-flex items-center gap-1">
                 <Globe className="w-3.5 h-3.5" />
-                {firebaseProjectId}
+                {getApiBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : 'same-origin')}
               </span>
               {lastRunAt && (
                 <span className="inline-flex items-center gap-1">

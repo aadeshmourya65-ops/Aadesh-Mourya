@@ -1,0 +1,23 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        - npm run build
+        - node scripts/build-amplify.mjs
+  artifacts:
+    # AWS Amplify Hosting WEB_COMPUTE deployment spec (.amplify-hosting/deploy-manifest.json):
+    #   - /api and /api/* -> Express/Node.js Compute (default)
+    #   - Static assets & SPA -> Static (copied from dist/)
+    # Note: If your Amplify app Platform is still set to static "WEB", either switch it
+    # to "WEB_COMPUTE" or deploy the Express backend separately and set VITE_API_BASE_URL.
+    baseDirectory: .amplify-hosting
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*
+      - .npm/**/*

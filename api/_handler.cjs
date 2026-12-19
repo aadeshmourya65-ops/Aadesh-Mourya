@@ -76,6 +76,24 @@ function getApiApp() {
   return cachedApp;
 }
 
+function isInternalEntryPathname(pathname) {
+  return (
+    pathname === '/api/index' ||
+    pathname === '/api/index.cjs' ||
+    pathname === '/api/index.ts' ||
+    pathname === '/api/_handler' ||
+    pathname === '/api/_handler.cjs'
+  );
+}
+
+function collapseDuplicateApiPrefix(rawPath) {
+  const collapsed = String(rawPath || '').replace(/\/{2,}/g, '/');
+  if (collapsed === '/api/api' || collapsed.startsWith('/api/api/')) {
+    return collapsed.replace(/^\/api\/api(?=\/|$)/, '/api');
+  }
+  return collapsed;
+}
+
 function normalizeVercelApiRequestUrl(rawUrl, headers) {
   const input = rawUrl || '/api';
   let parsed;
@@ -87,8 +105,10 @@ function normalizeVercelApiRequestUrl(rawUrl, headers) {
 
   if (parsed.searchParams.has('__opm_path')) {
     const targetSegment = String(parsed.searchParams.get('__opm_path') || '')
+      .replace(/\/{2,}/g, '/')
       .replace(/^\/+/, '')
-      .replace(/^api(?:\/+|$)/, '');
+      .replace(/^(?:api\/+)+/, '')
+      .replace(/^api$/, '');
     parsed.searchParams.delete('__opm_path');
     const qs = parsed.searchParams.toString();
     const basePath = targetSegment ? `/api/${targetSegment}` : '/api';
@@ -96,24 +116,27 @@ function normalizeVercelApiRequestUrl(rawUrl, headers) {
   }
 
   const headerOriginalPathRaw =
-    (headers && (headers['x-vercel-original-path'] || headers['x-invoke-path'])) || '';
-  const headerOriginalPath = Array.isArray(headerOriginalPathRaw)
+    (headers &&
+      (headers['x-vercel-original-path'] ||
+        headers['x-invoke-path'] ||
+        headers['x-forwarded-uri'] ||
+        headers['x-original-url'])) ||
+    '';
+  const headerOriginalPathValue = Array.isArray(headerOriginalPathRaw)
     ? headerOriginalPathRaw[0]
     : headerOriginalPathRaw;
+  const headerOriginalPath =
+    typeof headerOriginalPathValue === 'string'
+      ? collapseDuplicateApiPrefix(headerOriginalPathValue.split('?')[0])
+      : '';
 
-  const pathname = parsed.pathname || '/';
-  if (
-    pathname === '/api/index' ||
-    pathname === '/api/index.cjs' ||
-    pathname === '/api/index.ts'
-  ) {
+  const pathname = collapseDuplicateApiPrefix(parsed.pathname || '/');
+  if (isInternalEntryPathname(pathname)) {
     const qs = parsed.searchParams.toString();
     if (
-      typeof headerOriginalPath === 'string' &&
-      headerOriginalPath.startsWith('/api/') &&
-      headerOriginalPath !== '/api/index' &&
-      headerOriginalPath !== '/api/index.cjs' &&
-      headerOriginalPath !== '/api/index.ts'
+      headerOriginalPath &&
+      (headerOriginalPath === '/api' || headerOriginalPath.startsWith('/api/')) &&
+      !isInternalEntryPathname(headerOriginalPath)
     ) {
       return qs ? `${headerOriginalPath}?${qs}` : headerOriginalPath;
     }
@@ -250,4 +273,3 @@ function handler(req, res) {
 module.exports = handler;
 module.exports.default = handler;
 module.exports.normalizeVercelApiRequestUrl = normalizeVercelApiRequestUrl;
-

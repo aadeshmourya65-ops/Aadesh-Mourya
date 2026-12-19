@@ -90,9 +90,27 @@ export async function parseJsonResponseSafely<T = Record<string, unknown>>(
   }
 }
 
-export function extractNonJsonErrorMessage(status: number, rawText: string): string {
+function safeEndpointLabel(rawPath?: string): string {
+  if (!rawPath) return '';
+  const trimmed = String(rawPath).trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed, 'http://local.invalid');
+    return parsed.pathname;
+  } catch {
+    return trimmed.split('?')[0];
+  }
+}
+
+export function extractNonJsonErrorMessage(
+  status: number,
+  rawText: string,
+  requestedPath?: string
+): string {
   const trimmed = String(rawText || '').trim();
   const lower = trimmed.toLowerCase();
+  const endpointLabel = safeEndpointLabel(requestedPath);
+  const endpointSuffix = endpointLabel ? ` (${endpointLabel})` : '';
 
   if (
     lower.includes('__cookie_check') ||
@@ -103,34 +121,37 @@ export function extractNonJsonErrorMessage(status: number, rawText: string): str
   }
 
   if (status === 413 || lower.includes('payload too large') || lower.includes('entity too large')) {
-    return 'Uploaded photos exceeded server limit (413). Please try fewer or smaller photos.';
+    return `Uploaded photos exceeded server limit (413)${endpointSuffix}. Please try fewer or smaller photos.`;
   }
 
   if (status === 429 || lower.includes('too many requests')) {
-    return 'Server is receiving too many requests (429). Please wait a moment and try again.';
+    return `Server is receiving too many requests (429)${endpointSuffix}. Please wait a moment and try again.`;
   }
 
   if (status === 404 || lower.includes('cannot get ') || lower.includes('cannot post ')) {
-    return 'Requested API endpoint was not found (404). Please refresh and try again.';
+    if (trimmed === 'Not Found' && endpointLabel) {
+      return `API endpoint not hosted on this origin (404): ${endpointLabel}. Ensure the Node/Express backend is deployed or VITE_API_BASE_URL is configured.`;
+    }
+    return `Requested API endpoint was not found (404)${endpointSuffix}. Please refresh and try again.`;
   }
 
   if (status === 502 || status === 503 || status === 504) {
-    return `OPM MART backend service is temporarily unavailable (${status}). Please try again.`;
+    return `OPM MART backend service is temporarily unavailable (${status})${endpointSuffix}. Please try again.`;
   }
 
   if (lower.startsWith('<!doctype') || lower.startsWith('<html') || /<[a-z][\s\S]*>/i.test(trimmed)) {
     return status >= 400
-      ? `Server returned an unexpected HTML error (${status}). Please reload and try again.`
-      : 'Server returned an unexpected HTML/proxy response. Please reload and try again.';
+      ? `Server returned an unexpected HTML error (${status})${endpointSuffix}. Please reload and try again.`
+      : `Server returned an unexpected HTML/proxy response${endpointSuffix}. Please reload and try again.`;
   }
 
   if (trimmed.length > 0 && trimmed.length <= 180) {
-    return status >= 400 ? `${trimmed} (HTTP ${status})` : trimmed;
+    return status >= 400 ? `${trimmed} (HTTP ${status})${endpointSuffix}` : trimmed;
   }
 
   return status >= 400
-    ? `Request failed (${status}). Please try again.`
-    : 'Server returned an unexpected non-JSON response. Please try again.';
+    ? `Request failed (${status})${endpointSuffix}. Please try again.`
+    : `Server returned an unexpected non-JSON response${endpointSuffix}. Please try again.`;
 }
 
 export async function fetchApiJson<T = Record<string, unknown>>(
@@ -158,7 +179,8 @@ export async function fetchApiJson<T = Record<string, unknown>>(
       : null;
 
   try {
-    const res = await fetch(resolveApiUrl(path), {
+    const resolvedUrl = resolveApiUrl(path);
+    const res = await fetch(resolvedUrl, {
       cache: 'no-store',
       ...restInit,
       signal: controller.signal,
@@ -166,7 +188,7 @@ export async function fetchApiJson<T = Record<string, unknown>>(
     const parsed = await parseJsonResponseSafely<T>(res);
 
     if (!parsed.isJson) {
-      throw new Error(extractNonJsonErrorMessage(res.status, parsed.rawText));
+      throw new Error(extractNonJsonErrorMessage(res.status, parsed.rawText, resolvedUrl));
     }
 
     return {

@@ -28,7 +28,7 @@ let cachedCjsEntry: CommonJsEntryModule | null = null;
 function getSafeRequire(): NodeRequire {
   // Check import.meta.url FIRST: in esbuild ESM bundles (Vercel Node ESM with `"type": "module"`),
   // esbuild rewrites bare `require` to a `__require` shim function that throws
-  // `Dynamic require of "./index.cjs" is not supported`. `createRequire(import.meta.url)`
+  // `Dynamic require of "./_handler.cjs" is not supported`. `createRequire(import.meta.url)`
   // returns a genuine NodeRequire without touching the `__require` shim.
   const metaUrl =
     typeof import.meta !== 'undefined' &&
@@ -52,9 +52,9 @@ function loadCjsEntry(): CommonJsEntryModule {
   const safeRequire = getSafeRequire();
 
   const candidatePaths = [
-    './index.cjs',
-    path.resolve(process.cwd(), 'api', 'index.cjs'),
-    path.resolve(process.cwd(), 'index.cjs'),
+    './_handler.cjs',
+    path.resolve(process.cwd(), 'api', '_handler.cjs'),
+    path.resolve(process.cwd(), '_handler.cjs'),
   ];
 
   let lastError: unknown;
@@ -72,7 +72,7 @@ function loadCjsEntry(): CommonJsEntryModule {
 
   throw lastError instanceof Error
     ? lastError
-    : new Error('Unable to load CommonJS API handler from api/index.cjs');
+    : new Error('Unable to load CommonJS API handler from api/_handler.cjs');
 }
 
 export function normalizeVercelApiRequestUrl(
@@ -97,7 +97,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           : null;
 
     if (!targetHandler) {
-      throw new Error('CommonJS API handler export missing from api/index.cjs');
+      throw new Error('CommonJS API handler export missing from api/_handler.cjs');
     }
 
     await targetHandler(req, res);

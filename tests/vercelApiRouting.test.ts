@@ -20,10 +20,12 @@ test('resolveApiUrl strips accidental trailing /api from VITE_API_BASE_URL to pr
 });
 
 test('normalizeVercelApiRequestUrl restores original /api/* path from Vercel rewrite query & headers', () => {
+  assert.equal(normalizeVercelApiRequestUrl('/api/index?__opm_path=health'), '/api/health');
   assert.equal(normalizeVercelApiRequestUrl('/api/index.ts?__opm_path=health'), '/api/health');
   assert.equal(normalizeVercelApiRequestUrl('/api/index.cjs?__opm_path=health'), '/api/health');
+  assert.equal(normalizeVercelApiRequestUrl('/api/index?__opm_path=api/health'), '/api/health');
   assert.equal(
-    normalizeVercelApiRequestUrl('/api/index.ts?__opm_path=india/pincode/243001&source=ui'),
+    normalizeVercelApiRequestUrl('/api/index?__opm_path=india/pincode/243001&source=ui'),
     '/api/india/pincode/243001?source=ui'
   );
   assert.equal(normalizeVercelApiRequestUrl('/api/index.ts?__opm_path='), '/api');
@@ -183,28 +185,42 @@ test('vercel.json, server/apiApp.ts, and vite.config.ts prevent ESM CJS crashes 
   };
 
   assert.ok(fs.existsSync(path.resolve(process.cwd(), 'api/index.ts')), 'api/index.ts must exist');
-  assert.ok(fs.existsSync(path.resolve(process.cwd(), 'api/index.cjs')), 'api/index.cjs helper must exist');
+  assert.ok(fs.existsSync(path.resolve(process.cwd(), 'api/_handler.cjs')), 'api/_handler.cjs helper must exist');
+  assert.equal(
+    fs.existsSync(path.resolve(process.cwd(), 'api/index.cjs')),
+    false,
+    'api/index.cjs must not exist alongside api/index.ts to avoid duplicate Vercel functions'
+  );
   assert.ok(fs.existsSync(path.resolve(process.cwd(), 'api/_app.cjs')), 'api/_app.cjs bundle must exist');
+
+  const apiEntries = fs
+    .readdirSync(path.resolve(process.cwd(), 'api'))
+    .filter((name) => !name.startsWith('_') && /\.(?:ts|js|cjs|mjs)$/i.test(name));
+  assert.deepEqual(apiEntries, ['index.ts'], 'Only index.ts should be exposed as a Vercel function in api/');
 
   assert.match(vercelCfg.buildCommand || '', /build-vercel-api/);
   assert.ok(Array.isArray(vercelCfg.rewrites));
   assert.ok(
     vercelCfg.rewrites.some(
-      (r) => r.source === '/api' && r.destination === '/api/index.ts?__opm_path='
+      (r) => r.source === '/api' && r.destination === '/api/index?__opm_path='
     ),
-    'vercel.json must rewrite /api to /api/index.ts?__opm_path='
+    'vercel.json must rewrite /api to extensionless /api/index?__opm_path='
   );
   assert.ok(
     vercelCfg.rewrites.some(
-      (r) => r.source === '/api/(.*)' && r.destination === '/api/index.ts?__opm_path=$1'
+      (r) => r.source === '/api/(.*)' && r.destination === '/api/index?__opm_path=$1'
     ),
-    'vercel.json must rewrite /api/(.*) to /api/index.ts?__opm_path=$1'
+    'vercel.json must rewrite /api/(.*) to extensionless /api/index?__opm_path=$1'
+  );
+  assert.ok(
+    vercelCfg.rewrites.every((r) => !r.destination.includes('/api/index.ts')),
+    'vercel.json rewrite destinations must not include .ts extension'
   );
   assert.ok(
     vercelCfg.rewrites.some(
-      (r) => r.source === '/((?!api/).*)' && r.destination === '/index.html'
+      (r) => r.source === '/((?!api(?:/|$)).*)' && r.destination === '/index.html'
     ),
-    'vercel.json SPA rewrite must exclude /api/'
+    'vercel.json SPA rewrite must exclude both /api and /api/*'
   );
   assert.equal(
     vercelCfg.functions?.['api/index.cjs'],
@@ -213,7 +229,7 @@ test('vercel.json, server/apiApp.ts, and vite.config.ts prevent ESM CJS crashes 
   );
   const fnCfg = vercelCfg.functions?.['api/index.ts'];
   assert.ok(fnCfg, 'vercel.json functions must configure api/index.ts');
-  assert.match(fnCfg.includeFiles || '', /api\/index\.cjs/);
+  assert.match(fnCfg.includeFiles || '', /api\/_handler\.cjs/);
   assert.match(fnCfg.includeFiles || '', /api\/_app\.cjs/);
   assert.match(fnCfg.includeFiles || '', /firebase-applet-config\.json/);
   assert.match(fnCfg.excludeFiles || '', /@imgly/);

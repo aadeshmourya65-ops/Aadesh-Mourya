@@ -152,7 +152,13 @@ function isAllowedCorsOrigin(origin: string, req: express.Request): boolean {
   if (host === 'localhost' || host === '127.0.0.1') {
     return true;
   }
-  if (parsed.protocol === 'https:' && (host.endsWith('.run.app') || host.endsWith('.vercel.app'))) {
+  if (
+    parsed.protocol === 'https:' &&
+    (host.endsWith('.run.app') ||
+      host.endsWith('.vercel.app') ||
+      host.endsWith('.amplifyapp.com') ||
+      host.endsWith('.amplify.app'))
+  ) {
     return true;
   }
   const firebaseProjectId = String(firebaseConfig.projectId || '').toLowerCase();
@@ -1699,6 +1705,12 @@ export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', true);
   app.use((req, _res, next) => {
+    if (req.url.includes('//')) {
+      const qIdx = req.url.indexOf('?');
+      const rawPath = qIdx >= 0 ? req.url.slice(0, qIdx) : req.url;
+      const rawSearch = qIdx >= 0 ? req.url.slice(qIdx) : '';
+      req.url = `${rawPath.replace(/\/{2,}/g, '/')}${rawSearch}`;
+    }
     if (req.url === '/api/api' || req.url.startsWith('/api/api/') || req.url.startsWith('/api/api?')) {
       req.url = req.url.replace(/^\/api\/api(?=\/|\?|$)/, '/api');
     }
