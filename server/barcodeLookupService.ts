@@ -201,7 +201,23 @@ function sanitizeImageHttpUrl(raw: unknown): string | undefined {
   return trimmed.slice(0, 500);
 }
 
-async function fetchJsonWithTimeout(url: string, timeoutMs = 4500): Promise<Record<string, unknown> | null> {
+let upcItemDbCooldownUntil = 0;
+
+export function getBarcodeProviderStatus(): {
+  upcItemDbRateLimited: boolean;
+  upcItemDbCooldownUntilMs: number;
+} {
+  return {
+    upcItemDbRateLimited: Date.now() < upcItemDbCooldownUntil,
+    upcItemDbCooldownUntilMs: upcItemDbCooldownUntil,
+  };
+}
+
+async function fetchJsonWithTimeout(
+  url: string,
+  timeoutMs = 4500,
+  onStatus?: (status: number) => void
+): Promise<Record<string, unknown> | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -213,6 +229,7 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 4500): Promise<Reco
         'User-Agent': 'OPM-MART-Catalog/1.0 (+https://opmmart.local)',
       },
     });
+    onStatus?.(res.status);
     if (!res.ok) return null;
     const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     return data;
@@ -311,8 +328,13 @@ async function queryUpcItemDbTrial(
   shopHint?: string
 ): Promise<{ source: string; product: BarcodeLookupProduct } | null> {
   if (!/^\d{8,14}$/.test(barcode)) return null;
+  if (Date.now() < upcItemDbCooldownUntil) return null;
   const url = `https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(barcode)}`;
-  const json = await fetchJsonWithTimeout(url, 4000);
+  const json = await fetchJsonWithTimeout(url, 4000, (status) => {
+    if (status === 429) {
+      upcItemDbCooldownUntil = Date.now() + 10 * 60 * 1000;
+    }
+  });
   const items = Array.isArray(json?.items) ? (json.items as Array<Record<string, unknown>>) : [];
   if (items.length === 0) return null;
   const item = items[0];

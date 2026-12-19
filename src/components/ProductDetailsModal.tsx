@@ -11,6 +11,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  Share2,
   ShoppingCart,
   Trash2,
   Truck,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import { MaterialItem, ProductVariant, Shop } from '../types/opm';
+import { buildShopSharePayload, shareLinkWithFallback } from '../utils/shareLinks';
 import { isMaterialAvailable } from '../utils/productSearch';
 import {
   VARIANT_DIMENSION_METADATA,
@@ -101,6 +103,7 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
   const [draftQty, setDraftQty] = useState(String(Math.max(1, initialQty)));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [sharedProductNotice, setSharedProductNotice] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
   const pointerStartXRef = useRef<number | null>(null);
   const didSwipeRef = useRef(false);
@@ -289,14 +292,40 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('common.close')}
-              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  const payload = buildShopSharePayload({ shop, product });
+                  const result = await shareLinkWithFallback(payload);
+                  if (result === 'shared' || result === 'copied') {
+                    setSharedProductNotice(true);
+                    window.setTimeout(() => setSharedProductNotice(false), 2200);
+                  }
+                }}
+                aria-label={isHi ? 'प्रोडक्ट लिंक साझा करें' : 'Share product link'}
+                className="h-9 px-3 rounded-full bg-indigo-50 hover:bg-indigo-100 text-[#2800B8] text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>
+                  {sharedProductNotice
+                    ? isHi
+                      ? 'कॉपी हुआ!'
+                      : 'Copied!'
+                    : isHi
+                      ? 'शेयर'
+                      : 'Share'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t('common.close')}
+                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* Scrollable Body */}

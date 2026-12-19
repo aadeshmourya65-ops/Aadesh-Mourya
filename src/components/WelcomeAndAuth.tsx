@@ -670,6 +670,7 @@ interface WelcomeScreenProps {
   currentAuthEmail?: string | null;
   currentAuthPhone?: string | null;
   currentAuthVerified?: boolean;
+  hasPendingSharedLink?: boolean;
   connectionIssue?: string | null;
   connectionChecking?: boolean;
   onRetryConnection?: () => void;
@@ -685,6 +686,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   currentAuthEmail,
   currentAuthPhone,
   currentAuthVerified = false,
+  hasPendingSharedLink = false,
   connectionIssue = null,
   connectionChecking = false,
   onRetryConnection,
@@ -1309,6 +1311,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 
         {/* 6 & 7. Only Two Large Login Selection Buttons (No stacked login forms on selection page) */}
         <div className="mt-4 sm:mt-6 w-full max-w-md space-y-3 pb-2">
+          {hasPendingSharedLink && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-indigo-50 border border-indigo-200 text-xs text-[#1E3A8A] font-semibold">
+              {isHi
+                ? 'आपको OPM MART पर एक दुकान / उत्पाद लिंक मिला है। इसे देखने के लिए साइन इन करें — लॉगिन के बाद यह अपने आप खुल जाएगा।'
+                : 'You opened a shared OPM MART shop/product link. Sign in below and it will open automatically.'}
+            </div>
+          )}
           {connectionIssue && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-3">
               <div className="min-w-0">

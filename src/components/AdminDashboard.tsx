@@ -53,6 +53,7 @@ import {
   WholesaleOrder,
 } from '../types/opm';
 import { AdminFcmDiagnosticsPanel } from './AdminFcmDiagnosticsPanel';
+import { ApiHealthMonitor } from './ApiHealthMonitor';
 import { LiveBarcodeScanner } from './LiveBarcodeScanner';
 import { lookupFirebaseBarcodeLinks } from '../services/firestoreService';
 import {
@@ -103,7 +104,8 @@ export type AdminTabId =
   | 'distributors'
   | 'orders'
   | 'finance'
-  | 'alerts';
+  | 'alerts'
+  | 'api-health';
 
 export interface AdminDashboardProps {
   isAuthorizedAdmin: boolean;
@@ -876,6 +878,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setTab('api-health')}
+            className="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Activity className="w-4 h-4 text-emerald-300" />
+            <span>{isHi ? 'API स्वास्थ्य' : 'API Health'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('alerts')}
             className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
@@ -1023,6 +1033,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 ? `चेतावनियाँ व सुरक्षा (${openComplaints.length})`
                 : `Alerts & Security (${openComplaints.length})`,
               icon: ShieldCheck,
+            },
+            {
+              id: 'api-health',
+              label: isHi ? 'API स्वास्थ्य' : 'API Health',
+              icon: Activity,
             },
           ] as const
         ).map((tb) => {
@@ -2721,6 +2736,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
           </section>
         </div>
+      )}
+
+      {/* TAB 8: LIVE API HEALTH MONITORING SYSTEM */}
+      {tab === 'api-health' && (
+        <ApiHealthMonitor
+          isHi={isHi}
+          firebaseProjectId={firebaseProjectId}
+          firestoreDatabaseId={firestoreDatabaseId}
+          fcmDiagnostics={fcmDiagnostics}
+        />
       )}
 
       {/* TAB 7: NOTIFICATIONS, FCM PUSH DIAGNOSTICS, COMPLAINTS DESK & SECURITY AUDIT TRAIL */}

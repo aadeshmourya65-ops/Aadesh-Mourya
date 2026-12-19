@@ -46,6 +46,7 @@ import {
   type ExtractedProductLinkContext,
 } from './productLinkExtractor.ts';
 import { lookupProductByBarcode } from './barcodeLookupService.ts';
+import { runLiveApiHealthChecks } from './apiHealthService.ts';
 import bundledFirebaseConfig from '../firebase-applet-config.json';
 
 dotenv.config({ quiet: true });
@@ -195,15 +196,68 @@ function isAllowedCorsOrigin(origin: string, req: express.Request): boolean {
   return false;
 }
 
-const adminApp =
-  getApps().length > 0
-    ? getApp()
-    : initializeApp({
-        projectId: firebaseConfig.projectId,
-      });
+// Lazy, fault-isolated Firebase Admin SDK initialization so a transient or
+// environment-specific Admin SDK error can never crash /api/health or unrelated routes.
+let cachedAdminApp: ReturnType<typeof initializeApp> | null = null;
+let cachedAdminAuth: ReturnType<typeof getAuth> | null = null;
+let cachedAdminMessaging: ReturnType<typeof getMessaging> | null = null;
+let adminAppInitError: string | null = null;
+let adminAuthInitError: string | null = null;
+let adminMessagingInitError: string | null = null;
 
-const adminAuth = getAuth(adminApp);
-const adminMessaging = getMessaging(adminApp);
+function getFirebaseAdminApp(): ReturnType<typeof initializeApp> | null {
+  if (cachedAdminApp) return cachedAdminApp;
+  try {
+    cachedAdminApp =
+      getApps().length > 0
+        ? getApp()
+        : initializeApp({
+            projectId: firebaseConfig.projectId,
+          });
+    adminAppInitError = null;
+    return cachedAdminApp;
+  } catch (err) {
+    adminAppInitError = err instanceof Error ? err.message : String(err);
+    console.error('[OPM Firebase Admin Init Error]', redactSensitiveText(adminAppInitError));
+    return null;
+  }
+}
+
+function getFirebaseAdminAuth(): ReturnType<typeof getAuth> | null {
+  if (cachedAdminAuth) return cachedAdminAuth;
+  const appInstance = getFirebaseAdminApp();
+  if (!appInstance) {
+    adminAuthInitError = adminAppInitError || 'Firebase Admin App unavailable.';
+    return null;
+  }
+  try {
+    cachedAdminAuth = getAuth(appInstance);
+    adminAuthInitError = null;
+    return cachedAdminAuth;
+  } catch (err) {
+    adminAuthInitError = err instanceof Error ? err.message : String(err);
+    console.error('[OPM Firebase Admin Auth Init Error]', redactSensitiveText(adminAuthInitError));
+    return null;
+  }
+}
+
+function getFirebaseAdminMessaging(): ReturnType<typeof getMessaging> | null {
+  if (cachedAdminMessaging) return cachedAdminMessaging;
+  const appInstance = getFirebaseAdminApp();
+  if (!appInstance) {
+    adminMessagingInitError = adminAppInitError || 'Firebase Admin App unavailable.';
+    return null;
+  }
+  try {
+    cachedAdminMessaging = getMessaging(appInstance);
+    adminMessagingInitError = null;
+    return cachedAdminMessaging;
+  } catch (err) {
+    adminMessagingInitError = err instanceof Error ? err.message : String(err);
+    console.error('[OPM Firebase Admin Messaging Init Error]', redactSensitiveText(adminMessagingInitError));
+    return null;
+  }
+}
 
 interface RegisteredServerFcmEntry {
   id: string;
@@ -275,6 +329,28 @@ function removeServerInvalidTokens(tokensToRemove: string[]) {
 }
 
 const recentPushDispatchCache = new Map<string, number>();
+const pushRateLimitBySenderUid = new Map<string, { count: number; windowStartMs: number }>();
+
+function checkPushSenderRateLimit(uid: string): boolean {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const maxPerWindow = 25;
+  const current = pushRateLimitBySenderUid.get(uid);
+  if (!current || now - current.windowStartMs > windowMs) {
+    pushRateLimitBySenderUid.set(uid, { count: 1, windowStartMs: now });
+    if (pushRateLimitBySenderUid.size > 500) {
+      for (const [k, v] of pushRateLimitBySenderUid.entries()) {
+        if (now - v.windowStartMs > windowMs) pushRateLimitBySenderUid.delete(k);
+      }
+    }
+    return true;
+  }
+  if (current.count >= maxPerWindow) {
+    return false;
+  }
+  current.count += 1;
+  return true;
+}
 
 function unregisterServerFcmDevice(params: { uid: string; id?: string; token?: string }) {
   const existing = fcmTokenRegistryByUid.get(params.uid);
@@ -342,9 +418,13 @@ async function sendMulticastFcmPush(params: {
   const pushTag = buildPushNotificationTag(params.orderId, params.type);
 
   try {
+    const messaging = getFirebaseAdminMessaging();
+    if (!messaging) {
+      throw new Error(adminMessagingInitError || 'Firebase Admin Messaging is unavailable.');
+    }
     // Data-first WebPush payload so public/firebase-messaging-sw.js onBackgroundMessage
     // handles background/locked-screen display and foreground onMessage runs without OS auto-duplicates.
-    const response = await adminMessaging.sendEachForMulticast({
+    const response = await messaging.sendEachForMulticast({
       tokens: params.targets.map((t) => t.token),
       data: {
         orderId: String(params.orderId || ''),
@@ -410,7 +490,26 @@ async function sendMulticastFcmPush(params: {
 }
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim() || '';
-const stripeClient = stripeSecretKey ? new Stripe(stripeSecretKey) : null;
+let cachedStripeClient: Stripe | null | undefined;
+let stripeInitError: string | null = null;
+function getStripeClient(): Stripe | null {
+  if (cachedStripeClient !== undefined) return cachedStripeClient;
+  if (!stripeSecretKey) {
+    cachedStripeClient = null;
+    stripeInitError = null;
+    return null;
+  }
+  try {
+    cachedStripeClient = new Stripe(stripeSecretKey);
+    stripeInitError = null;
+  } catch (err) {
+    cachedStripeClient = null;
+    stripeInitError = err instanceof Error ? err.message : String(err);
+    console.error('[OPM Stripe Init Error]', redactSensitiveText(stripeInitError));
+  }
+  return cachedStripeClient;
+}
+
 const rawGoogleMapsKey = (
   process.env.GOOGLE_MAPS_API_KEY ||
   process.env.VITE_GOOGLE_MAPS_API_KEY ||
@@ -446,16 +545,32 @@ const rawGeminiKey = (process.env.GEMINI_API_KEY || '')
   .trim();
 const geminiApiKey =
   rawGeminiKey && rawGeminiKey !== 'MY_GEMINI_API_KEY' ? rawGeminiKey : '';
-const geminiClient = geminiApiKey
-  ? new GoogleGenAI({
+let cachedGeminiClient: GoogleGenAI | null | undefined;
+let geminiInitError: string | null = null;
+function getGeminiClient(): GoogleGenAI | null {
+  if (cachedGeminiClient !== undefined) return cachedGeminiClient;
+  if (!geminiApiKey) {
+    cachedGeminiClient = null;
+    geminiInitError = null;
+    return null;
+  }
+  try {
+    cachedGeminiClient = new GoogleGenAI({
       apiKey: geminiApiKey,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
         },
       },
-    })
-  : null;
+    });
+    geminiInitError = null;
+  } catch (err) {
+    cachedGeminiClient = null;
+    geminiInitError = err instanceof Error ? err.message : String(err);
+    console.error('[OPM Gemini Init Error]', redactSensitiveText(geminiInitError));
+  }
+  return cachedGeminiClient;
+}
 
 function isValidLatLng(lat: number, lng: number): boolean {
   return (
@@ -1189,7 +1304,15 @@ const requireFirebaseAuth = asyncHandler<AuthedRequest>(async (req, res, next) =
       res.status(401).json({ error: 'Missing Authorization Bearer token' });
       return;
     }
-    const decoded = await adminAuth.verifyIdToken(token);
+    const adminAuthInstance = getFirebaseAdminAuth();
+    if (!adminAuthInstance) {
+      res.status(503).json({
+        error: 'Authentication verification service temporarily unavailable.',
+        code: 'FIREBASE_ADMIN_AUTH_UNAVAILABLE',
+      });
+      return;
+    }
+    const decoded = await adminAuthInstance.verifyIdToken(token);
     req.uid = decoded.uid;
     req.email = decoded.email;
     req.emailVerified = Boolean(decoded.email_verified);
@@ -1687,26 +1810,42 @@ export function createApiApp(): express.Express {
   });
   app.use(express.json({ limit: '25mb' }));
 
-  const healthPayload = JSON.stringify({
-    ok: true,
-    stripeConfigured: Boolean(stripeClient),
-    googleMapsConfigured: Boolean(googleMapsApiKey),
-    geoapifyConfigured: Boolean(geoapifyApiKey),
-    aiConfigured: Boolean(geminiClient),
-    mapStyle: googleMapsApiKey ? 'google-maps' : 'osm-bright',
-    routeMode: 'two-wheeler-drive',
-  });
+  const buildHealthPayload = () => {
+    const stripeReady = Boolean(stripeSecretKey && !stripeInitError);
+    const geminiReady = Boolean(geminiApiKey && !geminiInitError);
+    const sdkErrors: string[] = [];
+    if (adminAppInitError) sdkErrors.push(`firebase-admin: ${redactSensitiveText(adminAppInitError)}`);
+    if (adminAuthInitError) sdkErrors.push(`firebase-auth: ${redactSensitiveText(adminAuthInitError)}`);
+    if (adminMessagingInitError) sdkErrors.push(`firebase-messaging: ${redactSensitiveText(adminMessagingInitError)}`);
+    if (stripeInitError) sdkErrors.push(`stripe: ${redactSensitiveText(stripeInitError)}`);
+    if (geminiInitError) sdkErrors.push(`gemini: ${redactSensitiveText(geminiInitError)}`);
+
+    return JSON.stringify({
+      ok: sdkErrors.length === 0,
+      stripeConfigured: stripeReady,
+      googleMapsConfigured: Boolean(googleMapsApiKey),
+      googleMapsCircuitOpen: Date.now() < googleMapsCircuitOpenUntil,
+      geoapifyConfigured: Boolean(geoapifyApiKey),
+      aiConfigured: geminiReady,
+      vapidConfigured: isVapidEnvConfigured(),
+      mapStyle: googleMapsApiKey ? 'google-maps' : 'osm-bright',
+      routeMode: 'two-wheeler-drive',
+      ...(sdkErrors.length > 0 ? { sdkErrors } : {}),
+    });
+  };
 
   app.get('/api', (_req, res) => {
     res.statusCode = 200;
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(healthPayload);
+    res.end(buildHealthPayload());
   });
 
   app.get('/api/health', (_req, res) => {
     res.statusCode = 200;
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.end(healthPayload);
+    res.end(buildHealthPayload());
   });
 
   app.get('/api/admin/verify', requireFirebaseAuth, requireAdminAuth, (req: AuthedRequest, res) => {
@@ -1718,6 +1857,39 @@ export function createApiApp(): express.Express {
       databaseId: firebaseConfig.firestoreDatabaseId || '(default)',
     });
   });
+
+  app.get(
+    '/api/admin/api-health',
+    requireFirebaseAuth,
+    requireAdminAuth,
+    asyncHandler<AuthedRequest>(async (_req, res) => {
+      const adminAuthInstance = getFirebaseAdminAuth();
+      const adminMessagingInstance = getFirebaseAdminMessaging();
+      const totalServerCachedTokens = Array.from(fcmTokenRegistryByUid.values()).reduce(
+        (acc, list) => acc + list.length,
+        0
+      );
+      const report = await runLiveApiHealthChecks({
+        projectId: firebaseConfig.projectId,
+        databaseId: firebaseConfig.firestoreDatabaseId || '(default)',
+        vapidConfigured: isVapidEnvConfigured(),
+        googleMapsApiKey,
+        googleMapsCircuitOpenUntil,
+        geoapifyApiKey,
+        geminiClient: getGeminiClient(),
+        geminiInitError,
+        stripeClient: getStripeClient(),
+        stripeInitError,
+        adminAuthReady: Boolean(adminAuthInstance),
+        adminAuthError: adminAuthInitError,
+        adminMessaging: adminMessagingInstance,
+        adminMessagingError: adminMessagingInitError,
+        serverCachedFcmTokens: totalServerCachedTokens,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(report);
+    })
+  );
 
   app.post('/api/admin/financial-report', requireFirebaseAuth, requireAdminAuth, (req: AuthedRequest, res) => {
     const parsed = AdminFinancialReportSchema.safeParse(req.body);
@@ -1814,6 +1986,19 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    const isAdminCaller =
+      Boolean(req.email) &&
+      req.email!.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+      req.emailVerified === true;
+    if (parsed.data.type === 'test_push' && !isAdminCaller) {
+      res.status(403).json({ error: 'Only verified Admin can dispatch test_push notifications.' });
+      return;
+    }
+    if (req.uid && !isAdminCaller && !checkPushSenderRateLimit(req.uid)) {
+      res.status(429).json({ error: 'Too many push notification requests. Please slow down.' });
+      return;
+    }
+
     const dedupKey = buildPushDedupKey({
       recipientUid: parsed.data.recipientUid,
       orderId: parsed.data.orderId,
@@ -1883,39 +2068,46 @@ export function createApiApp(): express.Express {
     let fcmProbeStatus: 'authorized' | 'iam_denied' | 'error' = 'error';
     let fcmProbeMessage = '';
 
-    // Dry-run diagnostic probe against Google FCM v1 API without sending any real message
-    try {
-      await adminMessaging.send(
-        {
-          token: 'opm_diagnostic_probe_invalid_token_check_0000',
-          data: { opm_probe: '1' },
-        },
-        true
-      );
-      fcmApiAuthorized = true;
-      fcmProbeStatus = 'authorized';
-      fcmProbeMessage = 'FCM Admin Messaging API responded positively.';
-    } catch (err) {
-      const code = String((err as { code?: string } | null)?.code || '');
-      const msg = err instanceof Error ? err.message : String(err);
-      if (isFcmPermissionOrCredentialError(code) || isFcmPermissionOrCredentialError(msg)) {
-        fcmApiAuthorized = false;
-        fcmProbeStatus = 'iam_denied';
-        fcmProbeMessage = `${code ? `${code}: ` : ''}${msg}`;
-      } else if (
-        code === 'messaging/invalid-argument' ||
-        code === 'messaging/registration-token-not-registered' ||
-        msg.toLowerCase().includes('not a valid fcm registration token') ||
-        msg.toLowerCase().includes('requested entity was not found')
-      ) {
-        // Reaching FCM token validation confirms OAuth2 + IAM permission on opg-marts succeeded!
+    const messagingInstance = getFirebaseAdminMessaging();
+    const appInstance = getFirebaseAdminApp();
+    if (!messagingInstance) {
+      fcmProbeStatus = 'error';
+      fcmProbeMessage = adminMessagingInitError || 'Firebase Admin Messaging failed to initialize.';
+    } else {
+      // Dry-run diagnostic probe against Google FCM v1 API without sending any real message
+      try {
+        await messagingInstance.send(
+          {
+            token: 'opm_diagnostic_probe_invalid_token_check_0000',
+            data: { opm_probe: '1' },
+          },
+          true
+        );
         fcmApiAuthorized = true;
         fcmProbeStatus = 'authorized';
-        fcmProbeMessage = 'Backend FCM v1 credentials & project permission verified.';
-      } else {
-        fcmApiAuthorized = false;
-        fcmProbeStatus = 'error';
-        fcmProbeMessage = `${code ? `${code}: ` : ''}${msg}`;
+        fcmProbeMessage = 'FCM Admin Messaging API responded positively.';
+      } catch (err) {
+        const code = String((err as { code?: string } | null)?.code || '');
+        const msg = err instanceof Error ? err.message : String(err);
+        if (isFcmPermissionOrCredentialError(code) || isFcmPermissionOrCredentialError(msg)) {
+          fcmApiAuthorized = false;
+          fcmProbeStatus = 'iam_denied';
+          fcmProbeMessage = `${code ? `${code}: ` : ''}${msg}`;
+        } else if (
+          code === 'messaging/invalid-argument' ||
+          code === 'messaging/registration-token-not-registered' ||
+          msg.toLowerCase().includes('not a valid fcm registration token') ||
+          msg.toLowerCase().includes('requested entity was not found')
+        ) {
+          // Reaching FCM token validation confirms OAuth2 + IAM permission on opg-marts succeeded!
+          fcmApiAuthorized = true;
+          fcmProbeStatus = 'authorized';
+          fcmProbeMessage = 'Backend FCM v1 credentials & project permission verified.';
+        } else {
+          fcmApiAuthorized = false;
+          fcmProbeStatus = 'error';
+          fcmProbeMessage = `${code ? `${code}: ` : ''}${msg}`;
+        }
       }
     }
 
@@ -1927,7 +2119,7 @@ export function createApiApp(): express.Express {
     res.json({
       projectId: firebaseConfig.projectId,
       vapidKeyConfigured: isVapidEnvConfigured(),
-      adminSdkInitialized: Boolean(adminApp && adminMessaging),
+      adminSdkInitialized: Boolean(appInstance && messagingInstance),
       cloudFunctionsConfigured: true,
       fcmApiAuthorized,
       fcmProbeStatus,
@@ -2014,11 +2206,12 @@ export function createApiApp(): express.Express {
 
   app.get('/api/ai/photoshoot-status', requireFirebaseAuth, (_req: AuthedRequest, res) => {
     const bgRemoval = getBgRemovalProviderStatus();
+    const aiReady = Boolean(getGeminiClient());
     res.json({
-      visionConfigured: Boolean(geminiClient),
+      visionConfigured: aiReady,
       visionModel: 'gemini-4-hydrogen',
       generativeImageModelAvailable: false,
-      studioMode: geminiClient ? 'vision-guided-bg-removal-studio' : 'neural-bg-removal-studio',
+      studioMode: aiReady ? 'vision-guided-bg-removal-studio' : 'neural-bg-removal-studio',
       bgRemoval,
       webpOptimization: true,
       pureWhiteStudio: true,
@@ -2028,7 +2221,7 @@ export function createApiApp(): express.Express {
         {
           id: 'ai-vision',
           name: 'Photo + Link AI Auto-Fill (gemini-4-hydrogen)',
-          configured: Boolean(geminiClient),
+          configured: aiReady,
           costLabel: 'Standard Gemini API tier (free quota / low token cost)',
         },
         {
@@ -2044,7 +2237,7 @@ export function createApiApp(): express.Express {
           costLabel: '₹0 / scan (On-device Camera + Open Facts Public Catalog)',
         },
       ],
-      note: geminiClient
+      note: aiReady
         ? `Real background removal (${bgRemoval.activeProvider}), pure #FFFFFF studio + transparent PNG cutout, HD WebP optimization, and Gemini Vision (gemini-4-hydrogen) analysis are active.`
         : `Real background removal (${bgRemoval.activeProvider}), pure #FFFFFF studio + transparent PNG cutout, and HD WebP optimization are active.`,
     });
@@ -2085,7 +2278,8 @@ export function createApiApp(): express.Express {
     shopHint: string,
     linkContext?: ExtractedProductLinkContext | null
   ) {
-    if (!geminiClient) {
+    const activeGemini = getGeminiClient();
+    if (!activeGemini) {
       throw new Error('GEMINI_NOT_CONFIGURED');
     }
 
@@ -2133,19 +2327,20 @@ export function createApiApp(): express.Express {
     const userPrompt = promptSegments.join(' ');
 
     const callVision = () =>
-      geminiClient.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: {
-          parts: [
-            ...cleanedPhotos.map((img) => ({
-              inlineData: {
-                mimeType: img.mimeType,
-                data: img.data,
-              },
-            })),
-            { text: userPrompt },
-          ],
-        },
+      Promise.race([
+        activeGemini.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: {
+            parts: [
+              ...cleanedPhotos.map((img) => ({
+                inlineData: {
+                  mimeType: img.mimeType,
+                  data: img.data,
+                },
+              })),
+              { text: userPrompt },
+            ],
+          },
         config: {
           systemInstruction: systemPrompt,
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -2319,14 +2514,18 @@ export function createApiApp(): express.Express {
             ],
           },
         },
-      });
+        }),
+        new Promise<never>((_resolve, reject) => {
+          setTimeout(() => reject(new Error('GEMINI_VISION_TIMEOUT: AI analysis timed out after 42s.')), 42_000);
+        }),
+      ]);
 
     let aiRes;
     try {
       aiRes = await callVision();
     } catch (firstErr) {
       const msg = firstErr instanceof Error ? firstErr.message : '';
-      if (msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('timeout')) {
+      if (msg.includes('503') || msg.includes('UNAVAILABLE')) {
         await new Promise((r) => setTimeout(r, 700));
         aiRes = await callVision();
       } else {
@@ -2351,7 +2550,7 @@ export function createApiApp(): express.Express {
   }
 
   async function handleAiProductVisionRoute(req: AuthedRequest, res: express.Response) {
-    if (!geminiClient) {
+    if (!getGeminiClient()) {
       res.status(503).json({
         configured: false,
         error: 'AI Product Scanner is not configured (GEMINI_API_KEY missing). You can fill in the product details manually.',
@@ -2445,6 +2644,12 @@ export function createApiApp(): express.Express {
         });
         return;
       }
+      if (errMsg.includes('GEMINI_VISION_TIMEOUT') || errMsg.toLowerCase().includes('timed out')) {
+        res.status(504).json({
+          error: 'AI product analysis took too long and timed out. Please retry with fewer photos or enter details manually.',
+        });
+        return;
+      }
       res.status(502).json({
         error: 'Unable to analyze product details automatically. You can enter product details manually and save.',
       });
@@ -2526,7 +2731,7 @@ export function createApiApp(): express.Express {
     const tileUrl = `https://maps.geoapify.com/v1/tile/osm-bright/${zNum}/${xNum}/${yPart}?apiKey=${encodeURIComponent(geoapifyApiKey)}`;
 
     try {
-      const tileRes = await fetch(tileUrl);
+      const tileRes = await fetch(tileUrl, { signal: AbortSignal.timeout(8000) });
       if (!tileRes.ok) {
         res.status(tileRes.status).json({ error: 'Failed to load Geoapify map tile.' });
         return;
@@ -4876,10 +5081,13 @@ export function createApiApp(): express.Express {
 
   // Real Online Payment Gateway: Stripe Checkout Session
   app.post('/api/payments/create-checkout-session', requireFirebaseAuth, asyncHandler<AuthedRequest>(async (req, res) => {
-    if (!stripeClient) {
+    const activeStripe = getStripeClient();
+    if (!activeStripe) {
       res.status(503).json({
         configured: false,
-        error: 'STRIPE_SECRET_KEY is not configured in environment secrets. Add it in Secrets or choose Pay on Delivery.',
+        error: stripeInitError
+          ? `Stripe initialization error: ${redactSensitiveText(stripeInitError)}`
+          : 'STRIPE_SECRET_KEY is not configured in environment secrets. Add it in Secrets or choose Pay on Delivery.',
       });
       return;
     }
@@ -4938,7 +5146,7 @@ export function createApiApp(): express.Express {
         });
       }
 
-      const session = await stripeClient.checkout.sessions.create({
+      const session = await activeStripe.checkout.sessions.create({
         mode: 'payment',
         customer_email: payload.customerEmail,
         line_items: lineItems,
@@ -4963,18 +5171,19 @@ export function createApiApp(): express.Express {
   }));
 
   app.get('/api/payments/verify-session/:sessionId', requireFirebaseAuth, asyncHandler<AuthedRequest>(async (req, res) => {
-    if (!stripeClient) {
+    const activeStripe = getStripeClient();
+    if (!activeStripe) {
       res.status(503).json({ configured: false, error: 'Stripe gateway not configured.' });
       return;
     }
-    const sessionId = String(req.params.sessionId || '');
-    if (!sessionId) {
-      res.status(400).json({ error: 'Missing sessionId' });
+    const sessionId = String(req.params.sessionId || '').trim();
+    if (!/^cs_(?:test|live)_[a-zA-Z0-9_]+$/.test(sessionId)) {
+      res.status(400).json({ error: 'Invalid Stripe sessionId format.' });
       return;
     }
 
     try {
-      const session = await stripeClient.checkout.sessions.retrieve(sessionId);
+      const session = await activeStripe.checkout.sessions.retrieve(sessionId);
       if (session.metadata?.customerUid && session.metadata.customerUid !== req.uid) {
         res.status(403).json({ error: 'Forbidden: payment session belongs to another account.' });
         return;

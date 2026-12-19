@@ -755,7 +755,9 @@ export function computeCustomerOrderGstSummary(params: {
       igstAmount: calc.lineIgst,
       finalAmount: calc.lineTotal,
       gstInclusive: Boolean(item.gstInclusive),
-      hsnCode: item.hsnCode,
+      ...(item.hsnCode && String(item.hsnCode).trim()
+        ? { hsnCode: String(item.hsnCode).trim() }
+        : {}),
     };
   });
 

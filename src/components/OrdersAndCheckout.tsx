@@ -29,6 +29,7 @@ import { getCartLineKey } from '../utils/productVariants';
 import { CartItem, Order, ProjectItem, Shop, UserRole } from '../types/opm';
 import { translateOrderStatus, translateTimelineStepLabel, useLanguage } from '../i18n';
 import { formatFirestorePermissionError } from '../lib/firebase';
+import { generateUniqueOrderId } from '../services/firestoreService';
 import {
   clearFormDraft,
   clearStableDraftId,
@@ -110,13 +111,13 @@ export const ConfirmOrderView: React.FC<ConfirmOrderViewProps> = ({
   const submittingRef = useRef(false);
   const orderIdScope = `checkout_order_id:${shop.id}`;
   const pendingOrderIdRef = useRef<string>(
-    getOrCreateStableDraftId(orderIdScope, () => `OPG${Math.floor(100000 + Math.random() * 899999)}`)
+    getOrCreateStableDraftId(orderIdScope, () => generateUniqueOrderId())
   );
 
   useEffect(() => {
     pendingOrderIdRef.current = getOrCreateStableDraftId(
       orderIdScope,
-      () => `OPG${Math.floor(100000 + Math.random() * 899999)}`
+      () => generateUniqueOrderId()
     );
   }, [orderIdScope]);
 
@@ -182,25 +183,27 @@ export const ConfirmOrderView: React.FC<ConfirmOrderViewProps> = ({
       );
       return;
     }
+    const safeProjectName =
+      projectName.trim() || projects[0]?.title?.trim() || t('cart.directSiteDelivery') || 'Direct Site Delivery';
     submittingRef.current = true;
     setOrderError('');
     setSubmitting(true);
     const localSaved = saveFormDraft(checkoutDraftKey, {
       address: trimmedAddress,
-      projectName,
+      projectName: safeProjectName,
       orderNote,
       deliveryMode,
       paymentMethod,
     });
     const stableOrderId = getOrCreateStableDraftId(
       orderIdScope,
-      () => pendingOrderIdRef.current || `OPG${Math.floor(100000 + Math.random() * 899999)}`
+      () => pendingOrderIdRef.current || generateUniqueOrderId()
     );
     pendingOrderIdRef.current = stableOrderId;
     try {
       await onPlaceOrder(
         trimmedAddress,
-        projectName,
+        safeProjectName,
         orderNote.trim(),
         deliveryMode,
         paymentMethod,
@@ -210,7 +213,7 @@ export const ConfirmOrderView: React.FC<ConfirmOrderViewProps> = ({
       clearStableDraftId(orderIdScope);
       pendingOrderIdRef.current = getOrCreateStableDraftId(
         orderIdScope,
-        () => `OPG${Math.floor(100000 + Math.random() * 899999)}`
+        () => generateUniqueOrderId()
       );
     } catch (err) {
       const localDataPreserved = localSaved || hasPersistedFormDraft(checkoutDraftKey);

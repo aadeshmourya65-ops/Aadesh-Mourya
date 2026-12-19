@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   buildMaterialWritePayload,
   generateUniqueDocId,
+  validateMaterialPayloadAgainstRules,
 } from '../src/services/firestoreService';
 import { formatFirestorePermissionError } from '../src/lib/firebase';
 import type { MaterialItem } from '../src/types/opm';
@@ -441,5 +442,25 @@ test('8. Material payload handles 1-char Unicode names, catalogPhotos/variants b
   const rules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
   assert.match(rules, /match \/materials\/\{materialId\}[\s\S]*allow update:[\s\S]*isAdmin\(\)\s*\|\|/);
 });
+
+test('9. Preflight rules validator passes for mat-mxres77e-1-2c1b98a9dc51 and catches schema violations', () => {
+  const ownerUid = 'WqmJSog1jPNEEsxg0AasYw2maG72';
+  const mat = makeBaseMaterial({
+    id: 'mat-mxres77e-1-2c1b98a9dc51',
+    shopId: 'shop-1796637645658',
+    ownerUid,
+  });
+
+  const { safeShopId, payload: createPayload } = buildMaterialWritePayload(mat, 'create', ownerUid);
+  assert.deepEqual(validateMaterialPayloadAgainstRules(createPayload, safeShopId, 'create'), []);
+
+  const { payload: updatePayload } = buildMaterialWritePayload(mat, 'update', ownerUid);
+  assert.deepEqual(validateMaterialPayloadAgainstRules(updatePayload, safeShopId, 'update'), []);
+
+  const invalidPayload = { ...createPayload, unexpectedShadowField: true };
+  const issues = validateMaterialPayloadAgainstRules(invalidPayload, safeShopId, 'create');
+  assert.equal(issues.includes('disallowed key: unexpectedShadowField'), true);
+});
+
 
 

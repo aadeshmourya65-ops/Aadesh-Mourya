@@ -18,8 +18,10 @@ import {
   auth,
   db,
   executeFirestoreWithRetry,
+  extractFirestoreErrorCode,
   formatFirestorePermissionError,
   handleFirestoreError,
+  isTargetIdCollisionError,
   OperationType,
   subscribeResilientSnapshot,
 } from '../lib/firebase';
@@ -837,12 +839,19 @@ export function subscribeToAllMaterialsAdmin(
     },
     (err) => {
       if (disposed) return;
-      console.warn('Admin collectionGroup materials fallback triggered:', err);
+      const errCode = extractFirestoreErrorCode(err);
+      const shouldFallback =
+        !isTargetIdCollisionError(err) &&
+        (errCode === 'failed-precondition' || errCode === 'permission-denied');
       onError?.(formatFirestorePermissionError(err));
-      // Fallback: read per shop subcollection directly
+      if (!shouldFallback) {
+        return;
+      }
+      console.warn('Admin collectionGroup materials fallback triggered:', err);
+      // Fallback: read per shop subcollection directly (capped to prevent watch-stream storms)
       const byShop = new Map<string, MaterialItem[]>();
       fallbackUnsubs.forEach((u) => u());
-      fallbackUnsubs = shops.slice(0, 80).map((s) =>
+      fallbackUnsubs = shops.slice(0, 40).map((s) =>
         subscribeResilientSnapshot(
           query(collection(db, 'shops', cleanId(s.id), 'materials'), limit(200)),
           (snap) => {
@@ -915,11 +924,18 @@ export function subscribeToAllDistributorProductsAdmin(
     },
     (err) => {
       if (disposed) return;
-      console.warn('Admin collectionGroup distributor products fallback triggered:', err);
+      const errCode = extractFirestoreErrorCode(err);
+      const shouldFallback =
+        !isTargetIdCollisionError(err) &&
+        (errCode === 'failed-precondition' || errCode === 'permission-denied');
       onError?.(formatFirestorePermissionError(err));
+      if (!shouldFallback) {
+        return;
+      }
+      console.warn('Admin collectionGroup distributor products fallback triggered:', err);
       const byDist = new Map<string, DistributorProduct[]>();
       fallbackUnsubs.forEach((u) => u());
-      fallbackUnsubs = distributors.slice(0, 80).map((dist) =>
+      fallbackUnsubs = distributors.slice(0, 40).map((dist) =>
         subscribeResilientSnapshot(
           query(collection(db, 'distributors', cleanId(dist.id), 'products'), limit(200)),
           (snap) => {

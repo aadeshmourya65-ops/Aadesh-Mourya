@@ -22,6 +22,7 @@ import {
   auth,
   db,
   executeFirestoreWithRetry,
+  extractFirestoreErrorCode,
   formatFirestorePermissionError,
   getFirestoreTimestampMicros,
   handleFirestoreError,
@@ -1507,6 +1508,233 @@ export function buildMaterialWritePayload(
   return { safeShopId, safeMatId, extras, payload };
 }
 
+const MATERIAL_RULE_REQUIRED_KEYS = [
+  'id',
+  'shopId',
+  'ownerUid',
+  'type',
+  'name',
+  'company',
+  'unit',
+  'purchaseRate',
+  'saleRate',
+  'stock',
+  'gstPercent',
+  'listed',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const MATERIAL_RULE_ALLOWED_KEYS = new Set([
+  'id',
+  'shopId',
+  'ownerUid',
+  'type',
+  'subcategory',
+  'name',
+  'company',
+  'brand',
+  'model',
+  'barcode',
+  'sku',
+  'barcodeFormat',
+  'unit',
+  'variant',
+  'color',
+  'material',
+  'size',
+  'weight',
+  'packagingDetails',
+  'additionalInfo',
+  'productSourceUrl',
+  'quantityLabel',
+  'description',
+  'features',
+  'specifications',
+  'aiDetectedCategory',
+  'fieldsRequiringConfirmation',
+  'deliveryAvailable',
+  'aiAssisted',
+  'aiPhotoshootUsed',
+  'photoshootStatus',
+  'bgMode',
+  'confirmedByRetailer',
+  'searchKeywords',
+  'mrp',
+  'purchaseRate',
+  'saleRate',
+  'basePrice',
+  'gstAmount',
+  'finalPrice',
+  'gstMode',
+  'gstInclusive',
+  'gstClassification',
+  'hsnCode',
+  'stock',
+  'gstPercent',
+  'listed',
+  'photoUrl',
+  'photoUrls',
+  'catalogPhotos',
+  'variants',
+  'createdAt',
+  'updatedAt',
+]);
+
+const MATERIAL_RULE_UPDATE_ALLOWED_KEYS = new Set([
+  'type',
+  'subcategory',
+  'name',
+  'company',
+  'brand',
+  'model',
+  'barcode',
+  'sku',
+  'barcodeFormat',
+  'unit',
+  'variant',
+  'color',
+  'material',
+  'size',
+  'weight',
+  'packagingDetails',
+  'additionalInfo',
+  'productSourceUrl',
+  'quantityLabel',
+  'description',
+  'features',
+  'specifications',
+  'aiDetectedCategory',
+  'fieldsRequiringConfirmation',
+  'deliveryAvailable',
+  'aiAssisted',
+  'aiPhotoshootUsed',
+  'photoshootStatus',
+  'bgMode',
+  'confirmedByRetailer',
+  'searchKeywords',
+  'mrp',
+  'purchaseRate',
+  'saleRate',
+  'basePrice',
+  'gstAmount',
+  'finalPrice',
+  'gstMode',
+  'gstInclusive',
+  'gstClassification',
+  'hsnCode',
+  'stock',
+  'gstPercent',
+  'listed',
+  'photoUrl',
+  'photoUrls',
+  'catalogPhotos',
+  'variants',
+  'ownerUid',
+  'createdAt',
+  'updatedAt',
+]);
+
+export function validateMaterialPayloadAgainstRules(
+  payload: Record<string, unknown>,
+  parentShopId: string,
+  mode: 'create' | 'update'
+): string[] {
+  const issues: string[] = [];
+  const keys = Object.keys(payload);
+  const allowedSet =
+    mode === 'create' ? MATERIAL_RULE_ALLOWED_KEYS : MATERIAL_RULE_UPDATE_ALLOWED_KEYS;
+
+  if (mode === 'create') {
+    for (const reqKey of MATERIAL_RULE_REQUIRED_KEYS) {
+      if (!(reqKey in payload)) issues.push(`missing required key: ${reqKey}`);
+    }
+    if (!/^[a-zA-Z0-9_\-]{1,128}$/.test(String(payload.id || ''))) {
+      issues.push('invalid id');
+    }
+    if (payload.shopId !== parentShopId) {
+      issues.push(`shopId mismatch (${String(payload.shopId)} != ${parentShopId})`);
+    }
+  }
+  for (const k of keys) {
+    if (!allowedSet.has(k)) issues.push(`disallowed key: ${k}`);
+  }
+
+  const checkStr = (key: string, minBytes: number, maxBytes: number, required = false) => {
+    if (!(key in payload)) {
+      if (required) issues.push(`missing string: ${key}`);
+      return;
+    }
+    const v = payload[key];
+    if (typeof v !== 'string') {
+      issues.push(`${key} is not a string`);
+      return;
+    }
+    const bytes = getUtf8ByteLength(v);
+    if (bytes < minBytes || bytes > maxBytes) {
+      issues.push(`${key} byte length ${bytes} out of [${minBytes}, ${maxBytes}]`);
+    }
+  };
+
+  checkStr('type', 1, 120, true);
+  checkStr('name', 2, 240, true);
+  checkStr('company', 0, 160, true);
+  checkStr('unit', 1, 48, true);
+  checkStr('subcategory', 0, 160);
+  checkStr('brand', 0, 160);
+  checkStr('model', 0, 160);
+  checkStr('barcode', 0, 64);
+  checkStr('sku', 0, 64);
+  checkStr('barcodeFormat', 0, 48);
+  checkStr('variant', 0, 240);
+  checkStr('color', 0, 120);
+  checkStr('material', 0, 160);
+  checkStr('size', 0, 160);
+  checkStr('weight', 0, 120);
+  checkStr('packagingDetails', 0, 480);
+  checkStr('additionalInfo', 0, 1000);
+  checkStr('productSourceUrl', 0, 500);
+  checkStr('quantityLabel', 0, 120);
+  checkStr('description', 0, 2000);
+  checkStr('aiDetectedCategory', 0, 120);
+  checkStr('gstClassification', 0, 200);
+  checkStr('hsnCode', 0, 16);
+  checkStr('photoUrl', 0, 65000);
+
+  const checkNum = (key: string, minVal: number, maxVal?: number, required = false) => {
+    if (!(key in payload)) {
+      if (required) issues.push(`missing number: ${key}`);
+      return;
+    }
+    const v = payload[key];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < minVal || (maxVal !== undefined && v > maxVal)) {
+      issues.push(`${key} invalid number: ${String(v)}`);
+    }
+  };
+
+  checkNum('purchaseRate', 0, undefined, true);
+  checkNum('saleRate', 0, undefined, true);
+  checkNum('stock', 0, undefined, true);
+  checkNum('gstPercent', 0, 28, true);
+  checkNum('mrp', 0, 10000000);
+  checkNum('basePrice', 0);
+  checkNum('gstAmount', 0);
+  checkNum('finalPrice', 0);
+
+  if (typeof payload.listed !== 'boolean') issues.push('listed must be boolean');
+  if ('photoshootStatus' in payload && !['none', 'studio-enhanced', 'ai-generated'].includes(String(payload.photoshootStatus))) {
+    issues.push(`invalid photoshootStatus: ${String(payload.photoshootStatus)}`);
+  }
+  if ('bgMode' in payload && !['white', 'transparent', 'original'].includes(String(payload.bgMode))) {
+    issues.push(`invalid bgMode: ${String(payload.bgMode)}`);
+  }
+  if ('gstMode' in payload && !['exclusive', 'inclusive'].includes(String(payload.gstMode))) {
+    issues.push(`invalid gstMode: ${String(payload.gstMode)}`);
+  }
+
+  return issues;
+}
+
 async function verifyAuthorizedShopOwnerForMaterialWrite(
   safeShopId: string,
   currentUid: string
@@ -1594,6 +1822,7 @@ export async function addShopMaterial(material: MaterialItem) {
     ? cleanId(shopOwnerUid || material.ownerUid || currentUser.uid)
     : currentUser.uid;
 
+  let debugPayloadSummary: Record<string, unknown> | undefined;
   try {
     const matRef = doc(db, 'shops', safeShopId, 'materials', safeMatId);
     const { extras, payload } = buildMaterialWritePayload(
@@ -1601,6 +1830,22 @@ export async function addShopMaterial(material: MaterialItem) {
       'create',
       resolvedOwnerUid
     );
+    const ruleIssues = validateMaterialPayloadAgainstRules(payload, safeShopId, 'create');
+    if (ruleIssues.length > 0) {
+      throw new Error(`Invalid material payload (${ruleIssues.join('; ')})`);
+    }
+    debugPayloadSummary = {
+      shopOwnerUid,
+      resolvedOwnerUid,
+      isAdmin,
+      keys: Object.keys(payload),
+      nameBytes: getUtf8ByteLength(String(payload.name || '')),
+      typeBytes: getUtf8ByteLength(String(payload.type || '')),
+      unitBytes: getUtf8ByteLength(String(payload.unit || '')),
+      photoCount: extras.cleanPhotoUrls.length,
+      catalogPhotoCount: extras.cleanCatalogPhotos.length,
+      variantCount: extras.cleanVariants.length,
+    };
 
     let hasAttemptedWrite = false;
     const switchToIdempotentUpdateIfExists = async (): Promise<boolean> => {
@@ -1676,6 +1921,12 @@ export async function addShopMaterial(material: MaterialItem) {
       ...prev.filter((item) => item.id !== safeMatId),
     ]);
   } catch (err) {
+    if (isFirestorePermissionDeniedError(err) && debugPayloadSummary) {
+      console.warn('[OPM Material Create Permission Diagnostic]', {
+        path,
+        ...debugPayloadSummary,
+      });
+    }
     handleFirestoreError(err, OperationType.CREATE, path);
   }
 }
@@ -1745,6 +1996,10 @@ export async function updateShopMaterial(material: MaterialItem) {
       payload.createdAt = serverTimestamp();
     } else {
       payload.createdAt = existingData.createdAt;
+    }
+    const updateRuleIssues = validateMaterialPayloadAgainstRules(payload, safeShopId, 'update');
+    if (updateRuleIssues.length > 0) {
+      throw new Error(`Invalid material update payload (${updateRuleIssues.join('; ')})`);
     }
 
     await executeFirestoreWithRetry(
@@ -2244,6 +2499,65 @@ export async function getShopByOwnerUid(ownerUid: string): Promise<Shop | null> 
   }
 }
 
+export async function getShopById(
+  shopId: string
+): Promise<{ shop: Shop | null; accessDenied?: boolean }> {
+  const safeShopId = cleanId(shopId);
+  if (!safeShopId) return { shop: null };
+  const path = `shops/${safeShopId}`;
+  try {
+    const snap = await executeFirestoreWithRetry(
+      () => getDoc(doc(db, 'shops', safeShopId)),
+      {
+        operationKey: `getShopById:${safeShopId}`,
+        maxRetries: 2,
+        timeoutMs: 12000,
+      }
+    );
+    if (!snap.exists()) return { shop: null };
+    const mapped = mapShopDoc(snap);
+    const cachedMats = materialsCache.get(safeShopId);
+    return {
+      shop: cachedMats ? { ...mapped, materials: cachedMats.value } : mapped,
+    };
+  } catch (err) {
+    const code = extractFirestoreErrorCode(err);
+    if (code === 'permission-denied') {
+      console.warn('[OPM Shared Shop Read Denied]', { shopId: safeShopId, path });
+      return { shop: null, accessDenied: true };
+    }
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function getShopMaterialById(
+  shopId: string,
+  materialId: string
+): Promise<MaterialItem | null> {
+  const safeShopId = cleanId(shopId);
+  const safeMatId = cleanId(materialId);
+  if (!safeShopId || !safeMatId) return null;
+  const path = `shops/${safeShopId}/materials/${safeMatId}`;
+  try {
+    const snap = await executeFirestoreWithRetry(
+      () => getDoc(doc(db, 'shops', safeShopId, 'materials', safeMatId)),
+      {
+        operationKey: `getShopMaterialById:${safeShopId}:${safeMatId}`,
+        maxRetries: 2,
+        timeoutMs: 12000,
+      }
+    );
+    if (!snap.exists()) return null;
+    return mapMaterialDoc(safeShopId, snap);
+  } catch (err) {
+    const code = extractFirestoreErrorCode(err);
+    if (code === 'permission-denied') {
+      return null;
+    }
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
 export function subscribeToVerifiedShops(
   uid: string,
   isAdmin: boolean,
@@ -2431,109 +2745,582 @@ export function subscribeToVerifiedShops(
   };
 }
 
-export async function createOrderAndNotifyRetailer(order: Order) {
-  const safeOrderId = cleanId(order.id);
-  const orderPath = `orders/${safeOrderId}`;
-  try {
-    const docPayload: Record<string, unknown> = {
-      id: safeOrderId,
-      customerUid: cleanId(order.customerUid),
-      retailerUid: cleanId(order.retailerUid),
-      shopId: cleanId(order.shopId),
-      shopName: cleanString(order.shopName, 100),
-      shopDistanceKm: Math.min(15, Math.max(0, Number(order.shopDistanceKm))),
-      shopRating: Number(order.shopRating ?? 0),
-      customerName: cleanString(order.customerName, 100),
-      customerPhone: cleanString(order.customerPhone || '', 24),
-      projectName: cleanString(order.projectName, 120),
-      deliveryAddress: cleanString(order.deliveryAddress, 300),
-      customerLat: Number(order.customerLat),
-      customerLng: Number(order.customerLng),
-      shopLat: Number(order.shopLat),
-      shopLng: Number(order.shopLng),
-      deliveryMode: order.deliveryMode,
-      items: order.items.slice(0, 30),
-      subtotal: Math.max(0, Number(order.subtotal)),
-      gstAmount: Math.max(0, Number(order.gstAmount)),
-      deliveryCharge: Math.max(0, Number(order.deliveryCharge)),
-      totalAmount: Math.max(0, Number(order.totalAmount)),
-      paymentMethod: order.paymentMethod,
-      paymentStatus: order.paymentStatus,
-      status: 'Pending Acceptance',
-      deliveryPartnerName: cleanString(order.deliveryPartnerName, 100),
-      deliveryPartnerPhone: cleanString(order.deliveryPartnerPhone, 24),
-      vehicleNumber: cleanString(order.vehicleNumber, 32),
-      liveTrackingActive: Boolean(order.liveTrackingActive),
-      timeline: order.timeline.slice(0, 5),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    if (order.orderNote) docPayload.orderNote = cleanString(order.orderNote, 400);
-    if (order.paymentSessionId) docPayload.paymentSessionId = cleanString(order.paymentSessionId, 160);
-    if (order.taxType === 'CGST_SGST' || order.taxType === 'IGST') {
-      docPayload.taxType = order.taxType;
-    }
-    if (order.cgstAmount !== undefined && Number.isFinite(order.cgstAmount)) {
-      docPayload.cgstAmount = Math.max(0, Number(order.cgstAmount));
-    }
-    if (order.sgstAmount !== undefined && Number.isFinite(order.sgstAmount)) {
-      docPayload.sgstAmount = Math.max(0, Number(order.sgstAmount));
-    }
-    if (order.igstAmount !== undefined && Number.isFinite(order.igstAmount)) {
-      docPayload.igstAmount = Math.max(0, Number(order.igstAmount));
-    }
-    if (order.sellerState) docPayload.sellerState = cleanString(order.sellerState, 80);
-    if (order.buyerState) docPayload.buyerState = cleanString(order.buyerState, 80);
-    if (order.placeOfSupplyState) {
-      docPayload.placeOfSupplyState = cleanString(order.placeOfSupplyState, 80);
-    }
-    if (typeof order.isInterState === 'boolean') {
-      docPayload.isInterState = order.isInterState;
-    }
+const ORDER_RULE_REQUIRED_KEYS = [
+  'id',
+  'customerUid',
+  'retailerUid',
+  'shopId',
+  'shopName',
+  'shopDistanceKm',
+  'customerName',
+  'projectName',
+  'deliveryAddress',
+  'customerLat',
+  'customerLng',
+  'shopLat',
+  'shopLng',
+  'deliveryMode',
+  'items',
+  'subtotal',
+  'gstAmount',
+  'deliveryCharge',
+  'totalAmount',
+  'paymentMethod',
+  'paymentStatus',
+  'status',
+  'deliveryPartnerName',
+  'deliveryPartnerPhone',
+  'vehicleNumber',
+  'liveTrackingActive',
+  'timeline',
+  'createdAt',
+  'updatedAt',
+];
 
-    const orderRef = doc(db, 'orders', safeOrderId);
-    let hasAttemptedWrite = false;
-    await executeFirestoreWithRetry(
+const ORDER_RULE_ALLOWED_KEYS = new Set([
+  'id',
+  'customerUid',
+  'retailerUid',
+  'shopId',
+  'shopName',
+  'shopDistanceKm',
+  'shopRating',
+  'customerName',
+  'customerPhone',
+  'projectName',
+  'deliveryAddress',
+  'customerLat',
+  'customerLng',
+  'shopLat',
+  'shopLng',
+  'orderNote',
+  'deliveryMode',
+  'items',
+  'subtotal',
+  'gstAmount',
+  'taxType',
+  'cgstAmount',
+  'sgstAmount',
+  'igstAmount',
+  'sellerState',
+  'buyerState',
+  'placeOfSupplyState',
+  'isInterState',
+  'deliveryCharge',
+  'totalAmount',
+  'paymentMethod',
+  'paymentStatus',
+  'paymentSessionId',
+  'status',
+  'deliveryPartnerName',
+  'deliveryPartnerPhone',
+  'vehicleNumber',
+  'liveDeliveryLat',
+  'liveDeliveryLng',
+  'liveLocationUpdatedAt',
+  'liveTrackingActive',
+  'timeline',
+  'createdAt',
+  'updatedAt',
+]);
+
+const DEFAULT_ORDER_TIMELINE: OrderTimelineStep[] = [
+  { key: 'placed', label: 'Order Placed', timestamp: 'Just now', completed: true, active: true },
+  { key: 'accepted', label: 'Accepted by Retailer', timestamp: 'Pending', completed: false, active: false },
+  { key: 'ready', label: 'Material Ready', timestamp: 'Pending', completed: false, active: false },
+  { key: 'out', label: 'Out for Delivery', timestamp: 'Pending', completed: false, active: false },
+  { key: 'delivered', label: 'Delivered', timestamp: 'Pending', completed: false, active: false },
+];
+
+/**
+ * Generates collision-free order IDs matching firestore.rules isValidId (^[a-zA-Z0-9_-]+$, <= 128 chars).
+ */
+export function generateUniqueOrderId(): string {
+  monotonicIdCounter = (monotonicIdCounter + 1) % 1_000_000;
+  const ts = Date.now().toString(36).toUpperCase();
+  const seq = monotonicIdCounter.toString(36).toUpperCase();
+  let randPart = '';
+  if (typeof globalThis.crypto !== 'undefined') {
+    if (typeof globalThis.crypto.getRandomValues === 'function') {
+      const buf = new Uint8Array(4);
+      globalThis.crypto.getRandomValues(buf);
+      randPart = Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    } else if (typeof globalThis.crypto.randomUUID === 'function') {
+      randPart = globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
+    }
+  }
+  if (!randPart) {
+    randPart = Math.random().toString(36).slice(2, 10).toUpperCase().padEnd(8, '0');
+  }
+  return `OPG${ts}${seq}${randPart}`.slice(0, 32);
+}
+
+function stripUndefinedFields<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined) continue;
+    if (typeof v === 'number' && !Number.isFinite(v)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+function sanitizeOrderItems(items: Order['items']): Array<Record<string, unknown>> {
+  if (!Array.isArray(items)) return [];
+  return items.slice(0, 30).map((item) => {
+    const raw = (item || {}) as unknown as Record<string, unknown>;
+    const clean = stripUndefinedFields({
+      ...raw,
+      name: cleanString(raw.name, 200) || 'Material',
+      quantityLabel: cleanString(raw.quantityLabel, 64) || '1 unit',
+      amount: Number.isFinite(Number(raw.amount)) ? Math.max(0, Number(raw.amount)) : 0,
+      gstPercent: Number.isFinite(Number(raw.gstPercent))
+        ? Math.min(28, Math.max(0, Number(raw.gstPercent)))
+        : 0,
+      gstAmount: Number.isFinite(Number(raw.gstAmount)) ? Math.max(0, Number(raw.gstAmount)) : 0,
+      cgstAmount:
+        raw.cgstAmount !== undefined && Number.isFinite(Number(raw.cgstAmount))
+          ? Math.max(0, Number(raw.cgstAmount))
+          : undefined,
+      sgstAmount:
+        raw.sgstAmount !== undefined && Number.isFinite(Number(raw.sgstAmount))
+          ? Math.max(0, Number(raw.sgstAmount))
+          : undefined,
+      igstAmount:
+        raw.igstAmount !== undefined && Number.isFinite(Number(raw.igstAmount))
+          ? Math.max(0, Number(raw.igstAmount))
+          : undefined,
+      finalAmount:
+        raw.finalAmount !== undefined && Number.isFinite(Number(raw.finalAmount))
+          ? Math.max(0, Number(raw.finalAmount))
+          : undefined,
+      gstInclusive: raw.gstInclusive === undefined ? undefined : Boolean(raw.gstInclusive),
+      hsnCode: raw.hsnCode ? cleanString(raw.hsnCode, 16) : undefined,
+    });
+    return clean;
+  });
+}
+
+function normalizeOrderTimeline(timeline: Order['timeline']): Array<Record<string, unknown>> {
+  const source = Array.isArray(timeline) && timeline.length > 0 ? timeline : DEFAULT_ORDER_TIMELINE;
+  const normalized: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < 5; i += 1) {
+    const fallback = DEFAULT_ORDER_TIMELINE[i];
+    const step = source[i] || fallback;
+    normalized.push(
+      stripUndefinedFields({
+        key: cleanString(step.key, 32) || fallback.key,
+        label: cleanString(step.label, 64) || fallback.label,
+        timestamp: cleanString(step.timestamp, 48) || fallback.timestamp,
+        completed: Boolean(step.completed),
+        active: Boolean(step.active),
+      })
+    );
+  }
+  return normalized;
+}
+
+export function buildOrderWritePayload(
+  order: Order,
+  overrides?: {
+    orderId?: string;
+    customerUid?: string;
+    retailerUid?: string;
+    shopId?: string;
+    timestampSentinel?: unknown;
+  }
+): {
+  safeOrderId: string;
+  safeShopId: string;
+  safeCustomerUid: string;
+  safeRetailerUid: string;
+  payload: Record<string, unknown>;
+} {
+  const safeOrderId = cleanId(overrides?.orderId || order.id);
+  const safeShopId = cleanId(overrides?.shopId || order.shopId);
+  const safeCustomerUid = cleanId(overrides?.customerUid || order.customerUid);
+  const safeRetailerUid = cleanId(overrides?.retailerUid || order.retailerUid);
+  const deliveryMode: 'standard' | 'self-pickup' =
+    order.deliveryMode === 'self-pickup' ? 'self-pickup' : 'standard';
+  const paymentMethod: 'stripe' | 'cod' = order.paymentMethod === 'stripe' ? 'stripe' : 'cod';
+  const allowedPaymentStatuses = new Set(['paid', 'pending', 'cod_due', 'refunded']);
+  const paymentStatus = allowedPaymentStatuses.has(String(order.paymentStatus))
+    ? order.paymentStatus
+    : paymentMethod === 'stripe'
+      ? 'pending'
+      : 'cod_due';
+
+  const rawDist = Number(order.shopDistanceKm);
+  const safeDistanceKm = Number.isFinite(rawDist) ? Math.min(15, Math.max(0, rawDist)) : 0;
+  const rawRating = Number(order.shopRating ?? 0);
+  const safeShopRating = Number.isFinite(rawRating) ? Math.min(5, Math.max(0, rawRating)) : 0;
+
+  const rawCustLat = Number(order.customerLat);
+  const rawCustLng = Number(order.customerLng);
+  const rawShopLat = Number(order.shopLat);
+  const rawShopLng = Number(order.shopLng);
+
+  const rawSubtotal = Number(order.subtotal);
+  const rawGst = Number(order.gstAmount);
+  const rawDelivery = Number(order.deliveryCharge);
+  const rawTotal = Number(order.totalAmount);
+
+  const tsValue = overrides?.timestampSentinel ?? serverTimestamp();
+
+  const payload: Record<string, unknown> = {
+    id: safeOrderId,
+    customerUid: safeCustomerUid,
+    retailerUid: safeRetailerUid,
+    shopId: safeShopId,
+    shopName: cleanString(order.shopName, 100) || 'Verified Shop',
+    shopDistanceKm: safeDistanceKm,
+    shopRating: safeShopRating,
+    customerName: cleanString(order.customerName, 100) || 'Customer',
+    customerPhone: cleanString(order.customerPhone || '', 24),
+    projectName: cleanString(order.projectName, 120) || 'Direct Site Delivery',
+    deliveryAddress: cleanString(order.deliveryAddress, 300),
+    customerLat: Number.isFinite(rawCustLat) ? rawCustLat : NaN,
+    customerLng: Number.isFinite(rawCustLng) ? rawCustLng : NaN,
+    shopLat: Number.isFinite(rawShopLat) ? rawShopLat : NaN,
+    shopLng: Number.isFinite(rawShopLng) ? rawShopLng : NaN,
+    deliveryMode,
+    items: sanitizeOrderItems(order.items),
+    subtotal: Number.isFinite(rawSubtotal) ? Math.max(0, rawSubtotal) : 0,
+    gstAmount: Number.isFinite(rawGst) ? Math.max(0, rawGst) : 0,
+    deliveryCharge: Number.isFinite(rawDelivery) ? Math.max(0, rawDelivery) : 0,
+    totalAmount: Number.isFinite(rawTotal) ? Math.max(0, rawTotal) : 0,
+    paymentMethod,
+    paymentStatus,
+    status: 'Pending Acceptance',
+    deliveryPartnerName:
+      cleanString(order.deliveryPartnerName, 100) ||
+      (deliveryMode === 'self-pickup' ? 'Self Pickup at Shop' : 'Shop Dispatch'),
+    deliveryPartnerPhone: cleanString(order.deliveryPartnerPhone || '', 24),
+    vehicleNumber:
+      cleanString(order.vehicleNumber, 32) ||
+      (deliveryMode === 'self-pickup' ? 'Self Pickup' : 'Assigned at Dispatch'),
+    liveTrackingActive: Boolean(order.liveTrackingActive),
+    timeline: normalizeOrderTimeline(order.timeline),
+    createdAt: tsValue,
+    updatedAt: tsValue,
+  };
+
+  if (order.orderNote && cleanString(order.orderNote, 400)) {
+    payload.orderNote = cleanString(order.orderNote, 400);
+  }
+  if (order.paymentSessionId && cleanString(order.paymentSessionId, 160)) {
+    payload.paymentSessionId = cleanString(order.paymentSessionId, 160);
+  }
+  if (order.taxType === 'CGST_SGST' || order.taxType === 'IGST') {
+    payload.taxType = order.taxType;
+  }
+  if (order.cgstAmount !== undefined && Number.isFinite(Number(order.cgstAmount))) {
+    payload.cgstAmount = Math.max(0, Number(order.cgstAmount));
+  }
+  if (order.sgstAmount !== undefined && Number.isFinite(Number(order.sgstAmount))) {
+    payload.sgstAmount = Math.max(0, Number(order.sgstAmount));
+  }
+  if (order.igstAmount !== undefined && Number.isFinite(Number(order.igstAmount))) {
+    payload.igstAmount = Math.max(0, Number(order.igstAmount));
+  }
+  if (order.sellerState && cleanString(order.sellerState, 80)) {
+    payload.sellerState = cleanString(order.sellerState, 80);
+  }
+  if (order.buyerState && cleanString(order.buyerState, 80)) {
+    payload.buyerState = cleanString(order.buyerState, 80);
+  }
+  if (order.placeOfSupplyState && cleanString(order.placeOfSupplyState, 80)) {
+    payload.placeOfSupplyState = cleanString(order.placeOfSupplyState, 80);
+  }
+  if (typeof order.isInterState === 'boolean') {
+    payload.isInterState = order.isInterState;
+  }
+
+  return { safeOrderId, safeShopId, safeCustomerUid, safeRetailerUid, payload };
+}
+
+export function validateOrderPayloadAgainstRules(
+  payload: Record<string, unknown>,
+  expectedOrderId: string
+): string[] {
+  const issues: string[] = [];
+  for (const reqKey of ORDER_RULE_REQUIRED_KEYS) {
+    if (!(reqKey in payload)) issues.push(`missing required key: ${reqKey}`);
+  }
+  for (const k of Object.keys(payload)) {
+    if (!ORDER_RULE_ALLOWED_KEYS.has(k)) issues.push(`disallowed key: ${k}`);
+  }
+
+  const isValidRuleId = (v: unknown) =>
+    typeof v === 'string' && v.length >= 1 && v.length <= 128 && /^[a-zA-Z0-9_\-]+$/.test(v);
+
+  if (!isValidRuleId(expectedOrderId)) issues.push('invalid expectedOrderId');
+  if (!isValidRuleId(payload.id) || payload.id !== expectedOrderId) {
+    issues.push('id mismatch or invalid');
+  }
+  if (!isValidRuleId(payload.customerUid)) issues.push('invalid customerUid');
+  if (!isValidRuleId(payload.retailerUid)) issues.push('invalid retailerUid');
+  if (!isValidRuleId(payload.shopId)) issues.push('invalid shopId');
+
+  const checkStr = (key: string, minBytes: number, maxBytes: number, required = false) => {
+    if (!(key in payload)) {
+      if (required) issues.push(`missing string: ${key}`);
+      return;
+    }
+    const v = payload[key];
+    if (typeof v !== 'string') {
+      issues.push(`${key} is not a string`);
+      return;
+    }
+    const bytes = getUtf8ByteLength(v);
+    if (bytes < minBytes || bytes > maxBytes) {
+      issues.push(`${key} byte length ${bytes} out of [${minBytes}, ${maxBytes}]`);
+    }
+  };
+
+  checkStr('shopName', 1, 100, true);
+  checkStr('customerName', 1, 100, true);
+  checkStr('customerPhone', 0, 24);
+  checkStr('projectName', 1, 120, true);
+  checkStr('deliveryAddress', 3, 300, true);
+  checkStr('orderNote', 0, 400);
+  checkStr('sellerState', 0, 80);
+  checkStr('buyerState', 0, 80);
+  checkStr('placeOfSupplyState', 0, 80);
+  checkStr('paymentSessionId', 0, 160);
+  checkStr('deliveryPartnerName', 1, 100, true);
+  checkStr('deliveryPartnerPhone', 0, 24, true);
+  checkStr('vehicleNumber', 1, 32, true);
+
+  const checkNum = (key: string, minVal: number, maxVal?: number, required = false) => {
+    if (!(key in payload)) {
+      if (required) issues.push(`missing number: ${key}`);
+      return;
+    }
+    const v = payload[key];
+    if (
+      typeof v !== 'number' ||
+      !Number.isFinite(v) ||
+      v < minVal ||
+      (maxVal !== undefined && v > maxVal)
+    ) {
+      issues.push(`${key} invalid number: ${String(v)}`);
+    }
+  };
+
+  checkNum('shopDistanceKm', 0, 15, true);
+  checkNum('shopRating', 0, 5);
+  checkNum('customerLat', -90, 90, true);
+  checkNum('customerLng', -180, 180, true);
+  checkNum('shopLat', -90, 90, true);
+  checkNum('shopLng', -180, 180, true);
+  checkNum('subtotal', 0, undefined, true);
+  checkNum('gstAmount', 0, undefined, true);
+  checkNum('cgstAmount', 0);
+  checkNum('sgstAmount', 0);
+  checkNum('igstAmount', 0);
+  checkNum('deliveryCharge', 0, undefined, true);
+  checkNum('totalAmount', 0, undefined, true);
+
+  if (!['standard', 'self-pickup'].includes(String(payload.deliveryMode))) {
+    issues.push(`invalid deliveryMode: ${String(payload.deliveryMode)}`);
+  }
+  if (!['stripe', 'cod'].includes(String(payload.paymentMethod))) {
+    issues.push(`invalid paymentMethod: ${String(payload.paymentMethod)}`);
+  }
+  if (!['paid', 'pending', 'cod_due', 'refunded'].includes(String(payload.paymentStatus))) {
+    issues.push(`invalid paymentStatus: ${String(payload.paymentStatus)}`);
+  }
+  if (payload.status !== 'Pending Acceptance') {
+    issues.push(`invalid create status: ${String(payload.status)}`);
+  }
+  if (typeof payload.liveTrackingActive !== 'boolean') {
+    issues.push('liveTrackingActive must be boolean');
+  }
+  if ('taxType' in payload && !['CGST_SGST', 'IGST'].includes(String(payload.taxType))) {
+    issues.push(`invalid taxType: ${String(payload.taxType)}`);
+  }
+  if ('isInterState' in payload && typeof payload.isInterState !== 'boolean') {
+    issues.push('isInterState must be boolean');
+  }
+  if (
+    !Array.isArray(payload.items) ||
+    payload.items.length < 1 ||
+    payload.items.length > 30 ||
+    typeof payload.items[0] !== 'object' ||
+    payload.items[0] === null
+  ) {
+    issues.push('items must be a non-empty array of maps (max 30)');
+  }
+  if (
+    !Array.isArray(payload.timeline) ||
+    payload.timeline.length !== 5 ||
+    typeof payload.timeline[0] !== 'object' ||
+    payload.timeline[0] === null
+  ) {
+    issues.push('timeline must contain exactly 5 step maps');
+  }
+
+  return issues;
+}
+
+export async function createOrderAndNotifyRetailer(order: Order): Promise<string> {
+  const initialOrderId = cleanId(order.id || generateUniqueOrderId());
+  const safeShopId = cleanId(order.shopId);
+  let activeOrderId = initialOrderId;
+  let orderPath = `orders/${activeOrderId}`;
+
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.isAnonymous) {
+    handleFirestoreError(
+      new Error('Authentication required before placing an order.'),
+      OperationType.CREATE,
+      orderPath
+    );
+  }
+
+  // Live shop preflight: rules require exists(shops/{shopId}) and shop.ownerUid == incoming().retailerUid
+  let shopExists = false;
+  let authoritativeRetailerUid = cleanId(order.retailerUid || '');
+  try {
+    const shopRef = doc(db, 'shops', safeShopId);
+    const shopSnap = await executeFirestoreWithRetry(
       async () => {
-        if (hasAttemptedWrite) {
-          const existingOnRetry = await getDocFromServer(orderRef).catch(() => null);
-          if (existingOnRetry?.exists()) {
-            return;
+        try {
+          return await getDocFromServer(shopRef);
+        } catch (serverErr) {
+          if (isFirestorePermissionDeniedError(serverErr)) {
+            throw serverErr;
           }
+          return await getDoc(shopRef);
         }
-        hasAttemptedWrite = true;
-        await setDoc(orderRef, docPayload);
       },
       {
-        operationKey: `createOrder:${safeOrderId}`,
+        operationKey: `verifyOrderShop:${safeShopId}`,
         requireAuth: true,
-        confirmServerWrite: true,
-        maxRetries: 3,
-        timeoutMs: 22000,
-        confirmTimeoutMs: 24000,
-        verifyServerWritten: async () => {
-          const snap = await getDocFromServer(orderRef);
-          return snap.exists();
-        },
+        maxRetries: 2,
+        timeoutMs: 12000,
       }
     );
+    shopExists = shopSnap.exists();
+    if (!shopExists) {
+      throw new Error(
+        `Shop "${safeShopId}" is not available in Firestore. Please refresh and choose another shop.`
+      );
+    }
+    const liveOwnerUid = String(shopSnap.data()?.ownerUid || '').trim();
+    if (!liveOwnerUid) {
+      throw new Error(
+        `Shop "${safeShopId}" is missing a valid owner account. Please contact support.`
+      );
+    }
+    authoritativeRetailerUid = cleanId(liveOwnerUid);
+  } catch (shopErr) {
+    if (isFirestorePermissionDeniedError(shopErr)) {
+      console.error('[OPM Order Shop Preflight Permission Diagnostic]', {
+        orderId: activeOrderId,
+        shopId: safeShopId,
+        customerMatchesAuth: true,
+        shopExists,
+      });
+      handleFirestoreError(shopErr, OperationType.GET, `shops/${safeShopId}`);
+    }
+    throw shopErr;
+  }
+
+  let debugRuleIssues: string[] = [];
+  let orderDocAlreadyExisted = false;
+  let payloadKeys: string[] = [];
+
+  try {
+    // Guard against reusing a stale/colliding order ID (setDoc on an existing doc evaluates allow update -> permission-denied)
+    let idempotentlyCompleted = false;
+    let candidateOrderRef = doc(db, 'orders', activeOrderId);
+    try {
+      const existingSnap = await getDocFromServer(candidateOrderRef);
+      if (existingSnap.exists()) {
+        orderDocAlreadyExisted = true;
+        const existingData = existingSnap.data() || {};
+        if (
+          String(existingData.customerUid || '') === currentUser.uid &&
+          String(existingData.shopId || '') === safeShopId &&
+          String(existingData.status || '') === 'Pending Acceptance'
+        ) {
+          idempotentlyCompleted = true;
+        } else {
+          activeOrderId = generateUniqueOrderId();
+          orderPath = `orders/${activeOrderId}`;
+          candidateOrderRef = doc(db, 'orders', activeOrderId);
+          orderDocAlreadyExisted = false;
+        }
+      }
+    } catch (probeErr) {
+      if (isFirestorePermissionDeniedError(probeErr)) {
+        // Doc likely exists and belongs to another user (allow get denied) — mint a fresh unique order ID
+        orderDocAlreadyExisted = true;
+        activeOrderId = generateUniqueOrderId();
+        orderPath = `orders/${activeOrderId}`;
+        candidateOrderRef = doc(db, 'orders', activeOrderId);
+      }
+      // Network/offline errors during pre-check are non-fatal; proceed to write path with retry
+    }
+
+    const { payload: docPayload } = buildOrderWritePayload(order, {
+      orderId: activeOrderId,
+      customerUid: currentUser.uid,
+      retailerUid: authoritativeRetailerUid,
+      shopId: safeShopId,
+    });
+    payloadKeys = Object.keys(docPayload);
+    debugRuleIssues = validateOrderPayloadAgainstRules(docPayload, activeOrderId);
+    if (debugRuleIssues.length > 0) {
+      throw new Error(`Invalid order payload (${debugRuleIssues.join('; ')})`);
+    }
+
+    if (!idempotentlyCompleted) {
+      let hasAttemptedWrite = false;
+      await executeFirestoreWithRetry(
+        async () => {
+          if (hasAttemptedWrite) {
+            const existingOnRetry = await getDocFromServer(candidateOrderRef).catch(() => null);
+            if (existingOnRetry?.exists()) {
+              return;
+            }
+          }
+          hasAttemptedWrite = true;
+          await setDoc(candidateOrderRef, docPayload);
+        },
+        {
+          operationKey: `createOrder:${activeOrderId}`,
+          requireAuth: true,
+          confirmServerWrite: true,
+          maxRetries: 3,
+          timeoutMs: 22000,
+          confirmTimeoutMs: 24000,
+          verifyServerWritten: async () => {
+            const snap = await getDocFromServer(candidateOrderRef);
+            return snap.exists();
+          },
+        }
+      );
+    }
 
     // Real-time push notification document for the retailer (runs right after order exists so rules succeed without blocking checkout UI)
     const itemsPreview = order.items
       .map((i) => `${i.name} (${i.quantityLabel})`)
       .join(', ');
-    const notifId = cleanId(`notif_${safeOrderId}_${Date.now()}`);
-    const orderNotifTitle = cleanString(`New Order ${safeOrderId} Received!`, 118);
+    const notifId = cleanId(`notif_${activeOrderId}_${Date.now()}`);
+    const orderNotifTitle = cleanString(`New Order ${activeOrderId} Received!`, 118);
     const orderNotifBody = cleanString(
-      `${order.customerName}: ${itemsPreview} · ₹${order.totalAmount.toLocaleString('en-IN')} (${order.shopDistanceKm} km) · Address: ${order.deliveryAddress}`,
+      `${order.customerName}: ${itemsPreview} · ₹${Number(docPayload.totalAmount).toLocaleString('en-IN')} (${Number(docPayload.shopDistanceKm)} km) · Address: ${String(docPayload.deliveryAddress)}`,
       295
     );
     void setDoc(doc(db, 'notifications', notifId), {
       id: notifId,
-      recipientUid: cleanId(order.retailerUid),
-      senderUid: cleanId(order.customerUid),
-      orderId: safeOrderId,
-      shopId: cleanId(order.shopId),
+      recipientUid: authoritativeRetailerUid,
+      senderUid: currentUser.uid,
+      orderId: activeOrderId,
+      shopId: safeShopId,
       title: orderNotifTitle,
       body: orderNotifBody,
       type: 'new_order',
@@ -2544,27 +3331,41 @@ export async function createOrderAndNotifyRetailer(order: Order) {
       console.warn('Retailer order notification delivery warning:', notifErr);
     });
     void dispatchOrderPushNotification({
-      recipientUid: cleanId(order.retailerUid),
+      recipientUid: authoritativeRetailerUid,
       recipientRole: 'retailer',
       title: orderNotifTitle,
       body: orderNotifBody,
-      orderId: safeOrderId,
-      shopId: cleanId(order.shopId),
+      orderId: activeOrderId,
+      shopId: safeShopId,
       type: 'new_order',
     });
     void dispatchOrderPushNotification({
       recipientUid: 'admin',
       recipientRole: 'admin',
-      title: cleanString(`New Order ${safeOrderId} Placed`, 118),
+      title: cleanString(`New Order ${activeOrderId} Placed`, 118),
       body: cleanString(
-        `${order.shopName} · ${order.customerName} ordered ₹${order.totalAmount.toLocaleString('en-IN')}`,
+        `${String(docPayload.shopName)} · ${String(docPayload.customerName)} ordered ₹${Number(docPayload.totalAmount).toLocaleString('en-IN')}`,
         295
       ),
-      orderId: safeOrderId,
-      shopId: cleanId(order.shopId),
+      orderId: activeOrderId,
+      shopId: safeShopId,
       type: 'new_order',
     });
+    return activeOrderId;
   } catch (err) {
+    if (isFirestorePermissionDeniedError(err)) {
+      console.error('[OPM Order Create Permission Diagnostic]', {
+        orderId: activeOrderId,
+        initialOrderId,
+        shopId: safeShopId,
+        shopExists,
+        shopOwnerMatchesRetailerUid: authoritativeRetailerUid === cleanId(order.retailerUid || ''),
+        customerMatchesAuth: currentUser.uid === cleanId(order.customerUid || currentUser.uid),
+        orderDocAlreadyExisted,
+        ruleIssues: debugRuleIssues,
+        payloadKeys,
+      });
+    }
     handleFirestoreError(err, OperationType.CREATE, orderPath);
   }
 }

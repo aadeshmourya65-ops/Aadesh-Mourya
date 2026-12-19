@@ -221,6 +221,7 @@ async function runRemoveBgApi(pngBuffer: Buffer, apiKey: string): Promise<Buffer
     method: 'POST',
     headers: { 'X-Api-Key': apiKey },
     body: form,
+    signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
@@ -241,6 +242,7 @@ async function runClipdropApi(pngBuffer: Buffer, apiKey: string): Promise<Buffer
     method: 'POST',
     headers: { 'x-api-key': apiKey },
     body: form,
+    signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');

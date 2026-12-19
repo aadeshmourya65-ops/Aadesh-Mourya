@@ -1292,8 +1292,8 @@ var require_node = __commonJS({
           }
           break;
         case "FILE":
-          var fs5 = require("fs");
-          stream2 = new fs5.SyncWriteStream(fd2, { autoClose: false });
+          var fs6 = require("fs");
+          stream2 = new fs6.SyncWriteStream(fd2, { autoClose: false });
           stream2._type = "fs";
           break;
         case "PIPE":
@@ -18298,8 +18298,8 @@ var require_node2 = __commonJS({
           }
           break;
         case "FILE":
-          var fs5 = require("fs");
-          stream2 = new fs5.SyncWriteStream(fd2, { autoClose: false });
+          var fs6 = require("fs");
+          stream2 = new fs6.SyncWriteStream(fd2, { autoClose: false });
           stream2._type = "fs";
           break;
         case "PIPE":
@@ -19018,8 +19018,8 @@ var require_node3 = __commonJS({
           }
           break;
         case "FILE":
-          var fs5 = require("fs");
-          stream2 = new fs5.SyncWriteStream(fd2, { autoClose: false });
+          var fs6 = require("fs");
+          stream2 = new fs6.SyncWriteStream(fd2, { autoClose: false });
           stream2._type = "fs";
           break;
         case "PIPE":
@@ -19913,7 +19913,7 @@ var require_view = __commonJS({
     "use strict";
     var debug = require_src3()("express:view");
     var path4 = require("path");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var dirname2 = path4.dirname;
     var basename3 = path4.basename;
     var extname = path4.extname;
@@ -19979,7 +19979,7 @@ var require_view = __commonJS({
     function tryStat(path5) {
       debug('stat "%s"', path5);
       try {
-        return fs5.statSync(path5);
+        return fs6.statSync(path5);
       } catch (e2) {
         return void 0;
       }
@@ -20584,8 +20584,8 @@ var require_node4 = __commonJS({
           }
           break;
         case "FILE":
-          var fs5 = require("fs");
-          stream2 = new fs5.SyncWriteStream(fd2, { autoClose: false });
+          var fs6 = require("fs");
+          stream2 = new fs6.SyncWriteStream(fd2, { autoClose: false });
           stream2._type = "fs";
           break;
         case "PIPE":
@@ -20758,7 +20758,7 @@ var require_types = __commonJS({
 var require_mime = __commonJS({
   "node_modules/mime/mime.js"(exports2, module2) {
     var path4 = require("path");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     function Mime() {
       this.types = /* @__PURE__ */ Object.create(null);
       this.extensions = /* @__PURE__ */ Object.create(null);
@@ -20779,7 +20779,7 @@ var require_mime = __commonJS({
     };
     Mime.prototype.load = function(file2) {
       this._loading = file2;
-      var map2 = {}, content = fs5.readFileSync(file2, "ascii"), lines = content.split(/[\r\n]+/);
+      var map2 = {}, content = fs6.readFileSync(file2, "ascii"), lines = content.split(/[\r\n]+/);
       lines.forEach(function(line) {
         var fields = line.replace(/\s*#.*|^\s*|\s*$/g, "").split(/\s+/);
         map2[fields.shift()] = fields;
@@ -21017,7 +21017,7 @@ var require_send = __commonJS({
     var escapeHtml = require_escape_html();
     var etag = require_etag();
     var fresh = require_fresh();
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var mime = require_mime();
     var ms = require_ms5();
     var onFinished = require_on_finished();
@@ -21350,7 +21350,7 @@ var require_send = __commonJS({
       var i2 = 0;
       var self2 = this;
       debug('stat "%s"', path5);
-      fs5.stat(path5, function onstat(err, stat3) {
+      fs6.stat(path5, function onstat(err, stat3) {
         if (err && err.code === "ENOENT" && !extname(path5) && path5[path5.length - 1] !== sep) {
           return next(err);
         }
@@ -21365,7 +21365,7 @@ var require_send = __commonJS({
         }
         var p = path5 + "." + self2._extensions[i2++];
         debug('stat "%s"', p);
-        fs5.stat(p, function(err2, stat3) {
+        fs6.stat(p, function(err2, stat3) {
           if (err2) return next(err2);
           if (stat3.isDirectory()) return next();
           self2.emit("file", p, stat3);
@@ -21383,7 +21383,7 @@ var require_send = __commonJS({
         }
         var p = join2(path5, self2._index[i2]);
         debug('stat "%s"', p);
-        fs5.stat(p, function(err2, stat3) {
+        fs6.stat(p, function(err2, stat3) {
           if (err2) return next(err2);
           if (stat3.isDirectory()) return next();
           self2.emit("file", p, stat3);
@@ -21395,7 +21395,7 @@ var require_send = __commonJS({
     SendStream.prototype.stream = function stream(path5, options) {
       var self2 = this;
       var res = this.res;
-      var stream2 = fs5.createReadStream(path5, options);
+      var stream2 = fs6.createReadStream(path5, options);
       this.emit("stream", stream2);
       stream2.pipe(res);
       function cleanup() {
@@ -24537,7 +24537,7 @@ var require_express2 = __commonJS({
 // node_modules/dotenv/lib/main.js
 var require_main = __commonJS({
   "node_modules/dotenv/lib/main.js"(exports2, module2) {
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var path4 = require("path");
     var os2 = require("os");
     var crypto4 = require("crypto");
@@ -24669,7 +24669,7 @@ var require_main = __commonJS({
       if (options && options.path && options.path.length > 0) {
         if (Array.isArray(options.path)) {
           for (const filepath of options.path) {
-            if (fs5.existsSync(filepath)) {
+            if (fs6.existsSync(filepath)) {
               possibleVaultPath = filepath.endsWith(".vault") ? filepath : `${filepath}.vault`;
             }
           }
@@ -24679,7 +24679,7 @@ var require_main = __commonJS({
       } else {
         possibleVaultPath = path4.resolve(process.cwd(), ".env.vault");
       }
-      if (fs5.existsSync(possibleVaultPath)) {
+      if (fs6.existsSync(possibleVaultPath)) {
         return possibleVaultPath;
       }
       return null;
@@ -24732,7 +24732,7 @@ var require_main = __commonJS({
       const parsedAll = {};
       for (const path5 of optionPaths) {
         try {
-          const parsed = DotenvModule.parse(fs5.readFileSync(path5, { encoding }));
+          const parsed = DotenvModule.parse(fs6.readFileSync(path5, { encoding }));
           DotenvModule.populate(parsedAll, parsed, options);
         } catch (e2) {
           if (debug) {
@@ -36674,7 +36674,7 @@ var require_util2 = __commonJS({
     exports2.removeUndefinedValuesInObject = removeUndefinedValuesInObject;
     exports2.isValidFile = isValidFile;
     exports2.getWellKnownCertificateConfigFileLocation = getWellKnownCertificateConfigFileLocation;
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var os2 = require("os");
     var path4 = require("path");
     var WELL_KNOWN_CERTIFICATE_CONFIG_FILE = "certificate_config.json";
@@ -36762,7 +36762,7 @@ var require_util2 = __commonJS({
     }
     async function isValidFile(filePath) {
       try {
-        const stats = await fs5.promises.lstat(filePath);
+        const stats = await fs6.promises.lstat(filePath);
         return stats.isFile();
       } catch (e2) {
         return false;
@@ -38717,10 +38717,10 @@ var require_getCredentials = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.getCredentials = getCredentials;
     var path4 = require("path");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var util_1 = require("util");
     var errorWithCode_1 = require_errorWithCode();
-    var readFile = fs5.readFile ? (0, util_1.promisify)(fs5.readFile) : async () => {
+    var readFile = fs6.readFile ? (0, util_1.promisify)(fs6.readFile) : async () => {
       throw new errorWithCode_1.ErrorWithCode("use key rather than keyFile.", "MISSING_CREDENTIALS");
     };
     var ExtensionFiles;
@@ -40397,12 +40397,12 @@ var require_filesubjecttokensupplier = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.FileSubjectTokenSupplier = void 0;
     var util_1 = require("util");
-    var fs5 = require("fs");
-    var readFile = (0, util_1.promisify)(fs5.readFile ?? (() => {
+    var fs6 = require("fs");
+    var readFile = (0, util_1.promisify)(fs6.readFile ?? (() => {
     }));
-    var realpath = (0, util_1.promisify)(fs5.realpath ?? (() => {
+    var realpath = (0, util_1.promisify)(fs6.realpath ?? (() => {
     }));
-    var lstat = (0, util_1.promisify)(fs5.lstat ?? (() => {
+    var lstat = (0, util_1.promisify)(fs6.lstat ?? (() => {
     }));
     var FileSubjectTokenSupplier = class {
       filePath;
@@ -40520,7 +40520,7 @@ var require_certificatesubjecttokensupplier = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.CertificateSubjectTokenSupplier = exports2.InvalidConfigurationError = exports2.CertificateSourceUnavailableError = exports2.CERTIFICATE_CONFIGURATION_ENV_VARIABLE = void 0;
     var util_1 = require_util2();
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var crypto_1 = require("crypto");
     var https3 = require("https");
     exports2.CERTIFICATE_CONFIGURATION_ENV_VARIABLE = "GOOGLE_API_CERTIFICATE_CONFIG";
@@ -40614,7 +40614,7 @@ var require_certificatesubjecttokensupplier = __commonJS({
         const configPath = this.certificateConfigPath;
         let fileContents;
         try {
-          fileContents = await fs5.promises.readFile(configPath, "utf8");
+          fileContents = await fs6.promises.readFile(configPath, "utf8");
         } catch (err) {
           throw new CertificateSourceUnavailableError(`Failed to read certificate config file at: ${configPath}`);
         }
@@ -40639,14 +40639,14 @@ var require_certificatesubjecttokensupplier = __commonJS({
       async #getKeyAndCert(certPath, keyPath) {
         let cert2, key;
         try {
-          cert2 = await fs5.promises.readFile(certPath);
+          cert2 = await fs6.promises.readFile(certPath);
           new crypto_1.X509Certificate(cert2);
         } catch (err) {
           const message2 = err instanceof Error ? err.message : String(err);
           throw new CertificateSourceUnavailableError(`Failed to read certificate file at ${certPath}: ${message2}`);
         }
         try {
-          key = await fs5.promises.readFile(keyPath);
+          key = await fs6.promises.readFile(keyPath);
           (0, crypto_1.createPrivateKey)(key);
         } catch (err) {
           const message2 = err instanceof Error ? err.message : String(err);
@@ -40665,7 +40665,7 @@ var require_certificatesubjecttokensupplier = __commonJS({
           return JSON.stringify([leafCert.raw.toString("base64")]);
         }
         try {
-          const chainPems = await fs5.promises.readFile(this.trustChainPath, "utf8");
+          const chainPems = await fs6.promises.readFile(this.trustChainPath, "utf8");
           const pemBlocks = chainPems.match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g) ?? [];
           const chainCerts = pemBlocks.map((pem, index) => {
             try {
@@ -41367,7 +41367,7 @@ var require_pluggable_auth_handler = __commonJS({
     exports2.PluggableAuthHandler = exports2.ExecutableError = void 0;
     var executable_response_1 = require_executable_response();
     var childProcess = require("child_process");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var ExecutableError = class extends Error {
       /**
        * The exit code returned by the executable.
@@ -41452,14 +41452,14 @@ var require_pluggable_auth_handler = __commonJS({
         }
         let filePath;
         try {
-          filePath = await fs5.promises.realpath(this.outputFile);
+          filePath = await fs6.promises.realpath(this.outputFile);
         } catch {
           return void 0;
         }
-        if (!(await fs5.promises.lstat(filePath)).isFile()) {
+        if (!(await fs6.promises.lstat(filePath)).isFile()) {
           return void 0;
         }
-        const responseString = await fs5.promises.readFile(filePath, {
+        const responseString = await fs6.promises.readFile(filePath, {
           encoding: "utf8"
         });
         if (responseString === "") {
@@ -41870,7 +41870,7 @@ var require_gdchclient = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.GdchClient = exports2.GDCH_SERVICE_ACCOUNT_TYPE = void 0;
     var crypto4 = require("crypto");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var https3 = require("https");
     var oauth2client_1 = require_oauth2client();
     var DEFAULT_LIFETIME_IN_SECONDS = 3600;
@@ -42093,7 +42093,7 @@ var require_gdchclient = __commonJS({
         const currentPath = this.caCertPath;
         this.caAgentPromise = (async () => {
           try {
-            const ca = await fs5.promises.readFile(currentPath);
+            const ca = await fs6.promises.readFile(currentPath);
             return new https3.Agent({ ca });
           } catch (err) {
             if (this.cachedCaCertPath === currentPath) {
@@ -42153,7 +42153,7 @@ var require_googleauth = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.GoogleAuth = exports2.GoogleAuthExceptionMessages = void 0;
     var child_process_1 = require("child_process");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var gaxios_1 = require_src6();
     var gcpMetadata = require_src8();
     var os2 = require("os");
@@ -42455,7 +42455,7 @@ var require_googleauth = __commonJS({
           return null;
         }
         const location = path4.join(configDir, "application_default_credentials.json");
-        if (!fs5.existsSync(location)) {
+        if (!fs6.existsSync(location)) {
           return null;
         }
         const client = await this._getApplicationCredentialsFromFilePath(location, options);
@@ -42472,8 +42472,8 @@ var require_googleauth = __commonJS({
           throw new Error("The file path is invalid.");
         }
         try {
-          filePath = fs5.realpathSync(filePath);
-          if (!fs5.lstatSync(filePath).isFile()) {
+          filePath = fs6.realpathSync(filePath);
+          if (!fs6.lstatSync(filePath).isFile()) {
             throw new Error();
           }
         } catch (err) {
@@ -42482,7 +42482,7 @@ var require_googleauth = __commonJS({
           }
           throw err;
         }
-        const readStream = fs5.createReadStream(filePath);
+        const readStream = fs6.createReadStream(filePath);
         return this.fromStream(readStream, options);
       }
       /**
@@ -42810,7 +42810,7 @@ var require_googleauth = __commonJS({
           return this._cacheClientFromJSON(this.jsonContent, this.clientOptions);
         } else if (this.keyFilename) {
           const filePath = path4.resolve(this.keyFilename);
-          const stream = fs5.createReadStream(filePath);
+          const stream = fs6.createReadStream(filePath);
           return await this.fromStreamAsync(stream, this.clientOptions);
         } else if (this.apiKey) {
           const client = await this.fromAPIKey(this.apiKey, this.clientOptions);
@@ -49208,7 +49208,7 @@ var require_util4 = __commonJS({
     exports2.suppressAdcWarning = suppressAdcWarning;
     exports2.isFromJsonWarningSuppressed = isFromJsonWarningSuppressed;
     exports2.suppressFromJsonWarning = suppressFromJsonWarning;
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var os2 = require("os");
     var path4 = require("path");
     var WELL_KNOWN_CERTIFICATE_CONFIG_FILE = "certificate_config.json";
@@ -49296,7 +49296,7 @@ var require_util4 = __commonJS({
     }
     async function isValidFile(filePath) {
       try {
-        const stats = await fs5.promises.lstat(filePath);
+        const stats = await fs6.promises.lstat(filePath);
         return stats.isFile();
       } catch (e2) {
         return false;
@@ -50730,10 +50730,10 @@ var require_getCredentials2 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.getCredentials = getCredentials;
     var path4 = require("path");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var util_1 = require("util");
     var errorWithCode_1 = require_errorWithCode2();
-    var readFile = fs5.readFile ? (0, util_1.promisify)(fs5.readFile) : async () => {
+    var readFile = fs6.readFile ? (0, util_1.promisify)(fs6.readFile) : async () => {
       throw new errorWithCode_1.ErrorWithCode("use key rather than keyFile.", "MISSING_CREDENTIALS");
     };
     var ExtensionFiles;
@@ -52413,12 +52413,12 @@ var require_filesubjecttokensupplier2 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.FileSubjectTokenSupplier = void 0;
     var util_1 = require("util");
-    var fs5 = require("fs");
-    var readFile = (0, util_1.promisify)(fs5.readFile ?? (() => {
+    var fs6 = require("fs");
+    var readFile = (0, util_1.promisify)(fs6.readFile ?? (() => {
     }));
-    var realpath = (0, util_1.promisify)(fs5.realpath ?? (() => {
+    var realpath = (0, util_1.promisify)(fs6.realpath ?? (() => {
     }));
-    var lstat = (0, util_1.promisify)(fs5.lstat ?? (() => {
+    var lstat = (0, util_1.promisify)(fs6.lstat ?? (() => {
     }));
     var FileSubjectTokenSupplier = class {
       filePath;
@@ -52536,7 +52536,7 @@ var require_certificatesubjecttokensupplier2 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.CertificateSubjectTokenSupplier = exports2.InvalidConfigurationError = exports2.CertificateSourceUnavailableError = exports2.CERTIFICATE_CONFIGURATION_ENV_VARIABLE = void 0;
     var util_1 = require_util4();
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var crypto_1 = require("crypto");
     var https3 = require("https");
     exports2.CERTIFICATE_CONFIGURATION_ENV_VARIABLE = "GOOGLE_API_CERTIFICATE_CONFIG";
@@ -52630,7 +52630,7 @@ var require_certificatesubjecttokensupplier2 = __commonJS({
         const configPath = this.certificateConfigPath;
         let fileContents;
         try {
-          fileContents = await fs5.promises.readFile(configPath, "utf8");
+          fileContents = await fs6.promises.readFile(configPath, "utf8");
         } catch (err) {
           throw new CertificateSourceUnavailableError(`Failed to read certificate config file at: ${configPath}`);
         }
@@ -52655,14 +52655,14 @@ var require_certificatesubjecttokensupplier2 = __commonJS({
       async #getKeyAndCert(certPath, keyPath) {
         let cert2, key;
         try {
-          cert2 = await fs5.promises.readFile(certPath);
+          cert2 = await fs6.promises.readFile(certPath);
           new crypto_1.X509Certificate(cert2);
         } catch (err) {
           const message2 = err instanceof Error ? err.message : String(err);
           throw new CertificateSourceUnavailableError(`Failed to read certificate file at ${certPath}: ${message2}`);
         }
         try {
-          key = await fs5.promises.readFile(keyPath);
+          key = await fs6.promises.readFile(keyPath);
           (0, crypto_1.createPrivateKey)(key);
         } catch (err) {
           const message2 = err instanceof Error ? err.message : String(err);
@@ -52681,7 +52681,7 @@ var require_certificatesubjecttokensupplier2 = __commonJS({
           return JSON.stringify([leafCert.raw.toString("base64")]);
         }
         try {
-          const chainPems = await fs5.promises.readFile(this.trustChainPath, "utf8");
+          const chainPems = await fs6.promises.readFile(this.trustChainPath, "utf8");
           const pemBlocks = chainPems.match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g) ?? [];
           const chainCerts = pemBlocks.map((pem, index) => {
             try {
@@ -53383,7 +53383,7 @@ var require_pluggable_auth_handler2 = __commonJS({
     exports2.PluggableAuthHandler = exports2.ExecutableError = void 0;
     var executable_response_1 = require_executable_response2();
     var childProcess = require("child_process");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var ExecutableError = class extends Error {
       /**
        * The exit code returned by the executable.
@@ -53468,14 +53468,14 @@ var require_pluggable_auth_handler2 = __commonJS({
         }
         let filePath;
         try {
-          filePath = await fs5.promises.realpath(this.outputFile);
+          filePath = await fs6.promises.realpath(this.outputFile);
         } catch {
           return void 0;
         }
-        if (!(await fs5.promises.lstat(filePath)).isFile()) {
+        if (!(await fs6.promises.lstat(filePath)).isFile()) {
           return void 0;
         }
-        const responseString = await fs5.promises.readFile(filePath, {
+        const responseString = await fs6.promises.readFile(filePath, {
           encoding: "utf8"
         });
         if (responseString === "") {
@@ -53890,7 +53890,7 @@ var require_gdchclient2 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.GdchClient = exports2.GDCH_SERVICE_ACCOUNT_TYPE = void 0;
     var crypto4 = require("crypto");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var https3 = require("https");
     var oauth2client_1 = require_oauth2client2();
     var DEFAULT_LIFETIME_IN_SECONDS = 3600;
@@ -54113,7 +54113,7 @@ var require_gdchclient2 = __commonJS({
         const currentPath = this.caCertPath;
         this.caAgentPromise = (async () => {
           try {
-            const ca = await fs5.promises.readFile(currentPath);
+            const ca = await fs6.promises.readFile(currentPath);
             return new https3.Agent({ ca });
           } catch (err) {
             if (this.cachedCaCertPath === currentPath) {
@@ -54173,7 +54173,7 @@ var require_googleauth2 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.GoogleAuth = exports2.GoogleAuthExceptionMessages = void 0;
     var child_process_1 = require("child_process");
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var gaxios_1 = require_src10();
     var gcpMetadata = require_src12();
     var os2 = require("os");
@@ -54481,7 +54481,7 @@ var require_googleauth2 = __commonJS({
           return null;
         }
         const location = path4.join(configDir, "application_default_credentials.json");
-        if (!fs5.existsSync(location)) {
+        if (!fs6.existsSync(location)) {
           return null;
         }
         const client = await this._getApplicationCredentialsFromFilePath(location, options);
@@ -54498,8 +54498,8 @@ var require_googleauth2 = __commonJS({
           throw new Error("The file path is invalid.");
         }
         try {
-          filePath = fs5.realpathSync(filePath);
-          if (!fs5.lstatSync(filePath).isFile()) {
+          filePath = fs6.realpathSync(filePath);
+          if (!fs6.lstatSync(filePath).isFile()) {
             throw new Error();
           }
         } catch (err) {
@@ -54508,7 +54508,7 @@ var require_googleauth2 = __commonJS({
           }
           throw err;
         }
-        const readStream = fs5.createReadStream(filePath);
+        const readStream = fs6.createReadStream(filePath);
         return (0, util_1.suppressAdcWarning)(() => this.fromStream(readStream, options));
       }
       /**
@@ -54849,7 +54849,7 @@ var require_googleauth2 = __commonJS({
           return this._cacheClientFromJSON(this.jsonContent, this.clientOptions);
         } else if (this.keyFilename) {
           const filePath = path4.resolve(this.keyFilename);
-          const stream = fs5.createReadStream(filePath);
+          const stream = fs6.createReadStream(filePath);
           return await this.fromStreamAsync(stream, this.clientOptions);
         } else if (this.apiKey) {
           const client = await this.fromAPIKey(this.apiKey, this.clientOptions);
@@ -55659,7 +55659,7 @@ var require_credential_internal = __commonJS({
     exports2.ImpersonatedServiceAccountCredential = exports2.RefreshTokenCredential = exports2.ServiceAccountCredential = exports2.ApplicationDefaultCredential = void 0;
     exports2.isApplicationDefault = isApplicationDefault;
     exports2.getApplicationDefault = getApplicationDefault;
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var node_crypto_1 = require("node:crypto");
     var google_auth_library_1 = require_src13();
     var error_1 = require_error2();
@@ -55777,7 +55777,7 @@ var require_credential_internal = __commonJS({
     var ServiceAccount = class _ServiceAccount {
       static fromPath(filePath) {
         try {
-          return new _ServiceAccount(JSON.parse(fs5.readFileSync(filePath, "utf8")));
+          return new _ServiceAccount(JSON.parse(fs6.readFileSync(filePath, "utf8")));
         } catch (error62) {
           throw new error_1.FirebaseAppError({
             code: error_1.AppErrorCode.INVALID_CREDENTIAL,
@@ -55863,7 +55863,7 @@ var require_credential_internal = __commonJS({
        */
       static validateFromPath(filePath) {
         try {
-          _RefreshToken.validateFromJSON(JSON.parse(fs5.readFileSync(filePath, "utf8")));
+          _RefreshToken.validateFromJSON(JSON.parse(fs6.readFileSync(filePath, "utf8")));
         } catch (error62) {
           throw new error_1.FirebaseAppError({
             code: error_1.AppErrorCode.INVALID_CREDENTIAL,
@@ -55938,7 +55938,7 @@ var require_credential_internal = __commonJS({
        */
       static validateFromPath(filePath) {
         try {
-          _ImpersonatedServiceAccount.validateFromJSON(JSON.parse(fs5.readFileSync(filePath, "utf8")));
+          _ImpersonatedServiceAccount.validateFromJSON(JSON.parse(fs6.readFileSync(filePath, "utf8")));
         } catch (error62) {
           throw new error_1.FirebaseAppError({
             code: error_1.AppErrorCode.INVALID_CREDENTIAL,
@@ -56757,7 +56757,7 @@ var require_lifecycle = __commonJS({
     exports2.getApp = getApp2;
     exports2.getApps = getApps2;
     exports2.deleteApp = deleteApp2;
-    var fs5 = require("fs");
+    var fs6 = require("fs");
     var validator = require_validator();
     var error_1 = require_error2();
     var credential_internal_1 = require_credential_internal();
@@ -56891,7 +56891,7 @@ var require_lifecycle = __commonJS({
         return {};
       }
       try {
-        const contents = config2.startsWith("{") ? config2 : fs5.readFileSync(config2, "utf8");
+        const contents = config2.startsWith("{") ? config2 : fs6.readFileSync(config2, "utf8");
         return JSON.parse(contents);
       } catch (error62) {
         throw new error_1.FirebaseAppError({
@@ -118155,8 +118155,8 @@ var GeminiNextGenEnvironmentFiles = class {
       try {
         const req = globalThis.require;
         if (req) {
-          const fs5 = req("fs");
-          buffer = fs5.readFileSync(params.file);
+          const fs6 = req("fs");
+          buffer = fs6.readFileSync(params.file);
         }
       } catch (_j) {
       }
@@ -118164,8 +118164,8 @@ var GeminiNextGenEnvironmentFiles = class {
         try {
           const mod4 = (_b = (_a4 = globalThis.process.mainModule) === null || _a4 === void 0 ? void 0 : _a4.require) !== null && _b !== void 0 ? _b : globalThis.require;
           if (mod4) {
-            const fs5 = mod4("fs");
-            buffer = fs5.readFileSync(params.file);
+            const fs6 = mod4("fs");
+            buffer = fs6.readFileSync(params.file);
           }
         } catch (_k) {
         }
@@ -142565,7 +142565,8 @@ async function runRemoveBgApi(pngBuffer, apiKey) {
   const res = await fetch("https://api.remove.bg/v1.0/removebg", {
     method: "POST",
     headers: { "X-Api-Key": apiKey },
-    body: form
+    body: form,
+    signal: AbortSignal.timeout(15e3)
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
@@ -142583,7 +142584,8 @@ async function runClipdropApi(pngBuffer, apiKey) {
   const res = await fetch("https://clipdrop-api.co/remove-background/v1", {
     method: "POST",
     headers: { "x-api-key": apiKey },
-    body: form
+    body: form,
+    signal: AbortSignal.timeout(15e3)
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
@@ -143223,7 +143225,14 @@ function sanitizeImageHttpUrl(raw) {
   if (!trimmed.startsWith("https://")) return void 0;
   return trimmed.slice(0, 500);
 }
-async function fetchJsonWithTimeout(url2, timeoutMs = 4500) {
+var upcItemDbCooldownUntil = 0;
+function getBarcodeProviderStatus() {
+  return {
+    upcItemDbRateLimited: Date.now() < upcItemDbCooldownUntil,
+    upcItemDbCooldownUntilMs: upcItemDbCooldownUntil
+  };
+}
+async function fetchJsonWithTimeout(url2, timeoutMs = 4500, onStatus) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -143235,6 +143244,7 @@ async function fetchJsonWithTimeout(url2, timeoutMs = 4500) {
         "User-Agent": "OPM-MART-Catalog/1.0 (+https://opmmart.local)"
       }
     });
+    onStatus?.(res.status);
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
     return data;
@@ -143302,8 +143312,13 @@ async function queryOpenFactsHost(host, sourceLabel, barcode, shopHint) {
 }
 async function queryUpcItemDbTrial(barcode, shopHint) {
   if (!/^\d{8,14}$/.test(barcode)) return null;
+  if (Date.now() < upcItemDbCooldownUntil) return null;
   const url2 = `https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(barcode)}`;
-  const json3 = await fetchJsonWithTimeout(url2, 4e3);
+  const json3 = await fetchJsonWithTimeout(url2, 4e3, (status) => {
+    if (status === 429) {
+      upcItemDbCooldownUntil = Date.now() + 10 * 60 * 1e3;
+    }
+  });
   const items = Array.isArray(json3?.items) ? json3.items : [];
   if (items.length === 0) return null;
   const item = items[0];
@@ -143381,6 +143396,601 @@ async function lookupProductByBarcode(params) {
     format: normalized.format,
     source: "not-found",
     message: `No catalog match found for ${normalized.format} (${normalized.barcode}). Use Photo + AI Auto Fill or Manual Entry below.`
+  };
+}
+
+// server/apiHealthService.ts
+var import_node_fs2 = __toESM(require("node:fs"), 1);
+var HISTORY_DISK_PATH = "/tmp/opm_api_health_history_v1.json";
+var lastSuccessById = /* @__PURE__ */ new Map();
+var historyHydrated = false;
+function hydrateHistory() {
+  if (historyHydrated) return;
+  historyHydrated = true;
+  try {
+    if (!import_node_fs2.default.existsSync(HISTORY_DISK_PATH)) return;
+    const raw = JSON.parse(import_node_fs2.default.readFileSync(HISTORY_DISK_PATH, "utf-8"));
+    if (raw && typeof raw === "object") {
+      for (const [k, v] of Object.entries(raw)) {
+        if (k && typeof v === "string") {
+          lastSuccessById.set(k, v);
+        }
+      }
+    }
+  } catch {
+  }
+}
+function persistHistory() {
+  try {
+    const obj = {};
+    for (const [k, v] of lastSuccessById.entries()) {
+      obj[k] = v;
+    }
+    import_node_fs2.default.writeFileSync(HISTORY_DISK_PATH, JSON.stringify(obj), "utf-8");
+  } catch {
+  }
+}
+function recordOutcome(id, status, nowIso) {
+  hydrateHistory();
+  if (status === "healthy") {
+    lastSuccessById.set(id, nowIso);
+    persistHistory();
+    return nowIso;
+  }
+  return lastSuccessById.get(id) ?? null;
+}
+function sanitizeErrorText(raw) {
+  const text = raw instanceof Error ? raw.message : String(raw || "Unknown error");
+  return text.replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [REDACTED]").replace(/([?&](?:apiKey|key|token|secret)=)[^&\s]+/gi, "$1[REDACTED]").replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED_KEY]").replace(/sk_(?:live|test)_[0-9A-Za-z]+/g, "[REDACTED_STRIPE_KEY]").slice(0, 260);
+}
+async function withProbeTimeout(promise2, timeoutMs, label) {
+  let timer = null;
+  try {
+    return await Promise.race([
+      promise2,
+      new Promise((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+      })
+    ]);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+async function runLiveApiHealthChecks(input2) {
+  hydrateHistory();
+  const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const probeBackendCore = async () => {
+    const status = "healthy";
+    return {
+      id: "backend-api",
+      name: "Backend API Server (Express / Serverless)",
+      category: "Core Backend",
+      status,
+      configured: true,
+      latencyMs: 0,
+      httpStatus: 200,
+      errorDetails: null,
+      lastSuccessfulCheck: recordOutcome("backend-api", status, checkedAt),
+      requiredAction: "None \u2014 API handler is responding normally."
+    };
+  };
+  const probeFirebaseAuth = async () => {
+    const status = input2.adminAuthReady ? "healthy" : "error";
+    const errorDetails = input2.adminAuthReady ? null : sanitizeErrorText(input2.adminAuthError || "Firebase Admin Auth failed to initialize.");
+    return {
+      id: "firebase-admin-auth",
+      name: "Firebase Admin Auth (Token Verification)",
+      category: "Firebase",
+      status,
+      configured: true,
+      latencyMs: 0,
+      httpStatus: input2.adminAuthReady ? 200 : 503,
+      errorDetails,
+      lastSuccessfulCheck: recordOutcome("firebase-admin-auth", status, checkedAt),
+      requiredAction: input2.adminAuthReady ? "None \u2014 ID token verification is active (this request passed it)." : "Verify firebase-applet-config.json projectId and firebase-admin runtime dependencies."
+    };
+  };
+  const probeFcmAdmin = async () => {
+    if (!input2.adminMessaging) {
+      const status = "error";
+      return {
+        id: "firebase-fcm",
+        name: "Firebase Cloud Messaging (FCM Admin & VAPID)",
+        category: "Firebase",
+        status,
+        configured: input2.vapidConfigured,
+        latencyMs: null,
+        httpStatus: 503,
+        errorDetails: sanitizeErrorText(
+          input2.adminMessagingError || "Firebase Admin Messaging failed to initialize."
+        ),
+        lastSuccessfulCheck: recordOutcome("firebase-fcm", status, checkedAt),
+        requiredAction: "Check Firebase Admin SDK initialization and Vercel/server logs."
+      };
+    }
+    const t0 = Date.now();
+    try {
+      await withProbeTimeout(
+        input2.adminMessaging.send(
+          {
+            token: "opm_health_probe_invalid_token_0000",
+            data: { opm_probe: "1" }
+          },
+          true
+        ),
+        6e3,
+        "FCM probe"
+      );
+      const latencyMs = Date.now() - t0;
+      const status = input2.vapidConfigured ? "healthy" : "degraded";
+      return {
+        id: "firebase-fcm",
+        name: "Firebase Cloud Messaging (FCM Admin & VAPID)",
+        category: "Firebase",
+        status,
+        configured: input2.vapidConfigured,
+        latencyMs,
+        httpStatus: 200,
+        errorDetails: input2.vapidConfigured ? null : "FCM Admin API responded, but VITE_FIREBASE_VAPID_KEY is missing for browser push tokens.",
+        lastSuccessfulCheck: recordOutcome("firebase-fcm", status, checkedAt),
+        requiredAction: input2.vapidConfigured ? "None \u2014 FCM v1 push delivery & VAPID key are ready." : "Generate a Web Push certificate in Firebase Console and set VITE_FIREBASE_VAPID_KEY."
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - t0;
+      const code = String(err?.code || "");
+      const msg = sanitizeErrorText(err);
+      const reachedValidation = code === "messaging/invalid-argument" || code === "messaging/registration-token-not-registered" || msg.toLowerCase().includes("not a valid fcm registration token") || msg.toLowerCase().includes("requested entity was not found");
+      if (reachedValidation) {
+        const status2 = input2.vapidConfigured ? "healthy" : "degraded";
+        return {
+          id: "firebase-fcm",
+          name: "Firebase Cloud Messaging (FCM Admin & VAPID)",
+          category: "Firebase",
+          status: status2,
+          configured: input2.vapidConfigured,
+          latencyMs,
+          httpStatus: 200,
+          errorDetails: input2.vapidConfigured ? null : "FCM IAM authorized, but VITE_FIREBASE_VAPID_KEY is not set.",
+          lastSuccessfulCheck: recordOutcome("firebase-fcm", status2, checkedAt),
+          requiredAction: input2.vapidConfigured ? `None \u2014 FCM Admin v1 verified (${input2.serverCachedFcmTokens} server-cached token(s)).` : "Add VITE_FIREBASE_VAPID_KEY in environment variables to register mobile/browser push tokens."
+        };
+      }
+      const isIam = isFcmPermissionOrCredentialError(code) || isFcmPermissionOrCredentialError(msg);
+      const status = isIam ? "degraded" : "error";
+      return {
+        id: "firebase-fcm",
+        name: "Firebase Cloud Messaging (FCM Admin & VAPID)",
+        category: "Firebase",
+        status,
+        configured: input2.vapidConfigured,
+        latencyMs,
+        httpStatus: isIam ? 403 : 502,
+        errorDetails: `${code ? `${code}: ` : ""}${msg}`,
+        lastSuccessfulCheck: recordOutcome("firebase-fcm", status, checkedAt),
+        requiredAction: isIam ? `Server service account lacks FCM send permission on ${input2.projectId}. Grant roles/firebasecloudmessaging.admin (upgrade from Starter Tier first if needed).` : "Check server outbound network connectivity and Firebase Cloud Messaging API status."
+      };
+    }
+  };
+  const probeGemini = async () => {
+    if (input2.geminiInitError) {
+      return {
+        id: "gemini-ai",
+        name: "Gemini Vision AI (gemini-4-hydrogen)",
+        category: "AI & Media",
+        status: "error",
+        configured: true,
+        latencyMs: null,
+        httpStatus: 500,
+        errorDetails: sanitizeErrorText(input2.geminiInitError),
+        lastSuccessfulCheck: recordOutcome("gemini-ai", "error", checkedAt),
+        requiredAction: "Check GEMINI_API_KEY format and @google/genai SDK compatibility."
+      };
+    }
+    if (!input2.geminiClient) {
+      return {
+        id: "gemini-ai",
+        name: "Gemini Vision AI (gemini-4-hydrogen)",
+        category: "AI & Media",
+        status: "not_configured",
+        configured: false,
+        latencyMs: null,
+        httpStatus: null,
+        errorDetails: "GEMINI_API_KEY is not set in this server environment.",
+        lastSuccessfulCheck: recordOutcome("gemini-ai", "not_configured", checkedAt),
+        requiredAction: "Add GEMINI_API_KEY in server environment variables / Secrets to enable AI product scanning."
+      };
+    }
+    const t0 = Date.now();
+    try {
+      await withProbeTimeout(
+        input2.geminiClient.models.get({ model: "gemini-4-hydrogen" }),
+        6e3,
+        "Gemini models.get"
+      );
+      const latencyMs = Date.now() - t0;
+      return {
+        id: "gemini-ai",
+        name: "Gemini Vision AI (gemini-4-hydrogen)",
+        category: "AI & Media",
+        status: "healthy",
+        configured: true,
+        latencyMs,
+        httpStatus: 200,
+        errorDetails: null,
+        lastSuccessfulCheck: recordOutcome("gemini-ai", "healthy", checkedAt),
+        requiredAction: "None \u2014 Gemini API key & model gemini-4-hydrogen are reachable."
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - t0;
+      const errObj = err;
+      const rawStatus = typeof errObj?.status === "number" ? errObj.status : null;
+      const msg = sanitizeErrorText(err);
+      const lower2 = msg.toLowerCase();
+      const status = rawStatus === 404 || lower2.includes("not found") || lower2.includes("api_key_invalid") || rawStatus === 400 || rawStatus === 403 ? "error" : "degraded";
+      return {
+        id: "gemini-ai",
+        name: "Gemini Vision AI (gemini-4-hydrogen)",
+        category: "AI & Media",
+        status,
+        configured: true,
+        latencyMs,
+        httpStatus: rawStatus,
+        errorDetails: msg,
+        lastSuccessfulCheck: recordOutcome("gemini-ai", status, checkedAt),
+        requiredAction: rawStatus === 403 || rawStatus === 400 || lower2.includes("api_key_invalid") ? "Check or regenerate GEMINI_API_KEY in Secrets / server environment variables." : rawStatus === 429 ? "Gemini quota limit hit \u2014 wait or attach a billing-enabled API key." : rawStatus === 404 ? "Verify model name gemini-4-hydrogen is enabled for this API key." : "Retry probe; check outbound HTTPS access to generativelanguage.googleapis.com."
+      };
+    }
+  };
+  const probeGoogleMaps = async () => {
+    if (!input2.googleMapsApiKey) {
+      return {
+        id: "google-maps",
+        name: "Google Maps Platform (Geocoding, Places, Routes)",
+        category: "Maps & Routing",
+        status: "not_configured",
+        configured: false,
+        latencyMs: null,
+        httpStatus: null,
+        errorDetails: "GOOGLE_MAPS_API_KEY is not set; using Geoapify / OSM fallbacks.",
+        lastSuccessfulCheck: recordOutcome("google-maps", "not_configured", checkedAt),
+        requiredAction: "Optional: set GOOGLE_MAPS_API_KEY (Geocoding, Places New, Routes enabled) for Google precision."
+      };
+    }
+    const circuitOpen = Date.now() < input2.googleMapsCircuitOpenUntil;
+    const t0 = Date.now();
+    try {
+      const url2 = "https://geocode.googleapis.com/v4/geocode/address/New%20Delhi%2C%20India?regionCode=IN&languageCode=en";
+      const r2 = await fetch(url2, {
+        headers: {
+          Accept: "application/json",
+          "X-Goog-Api-Key": input2.googleMapsApiKey
+        },
+        signal: AbortSignal.timeout(5e3)
+      });
+      const latencyMs = Date.now() - t0;
+      if (r2.ok) {
+        const status = circuitOpen ? "degraded" : "healthy";
+        return {
+          id: "google-maps",
+          name: "Google Maps Platform (Geocoding, Places, Routes)",
+          category: "Maps & Routing",
+          status,
+          configured: true,
+          latencyMs,
+          httpStatus: r2.status,
+          errorDetails: circuitOpen ? "Previous 401/403/429 tripped the 5-minute circuit breaker; live probe just succeeded." : null,
+          lastSuccessfulCheck: recordOutcome("google-maps", status, checkedAt),
+          requiredAction: circuitOpen ? "Circuit breaker will reset automatically shortly." : "None \u2014 Google Maps Geocoding v4 is responding."
+        };
+      }
+      const errBody = await r2.text().catch(() => "");
+      return {
+        id: "google-maps",
+        name: "Google Maps Platform (Geocoding, Places, Routes)",
+        category: "Maps & Routing",
+        status: "error",
+        configured: true,
+        latencyMs,
+        httpStatus: r2.status,
+        errorDetails: `HTTP ${r2.status}: ${sanitizeErrorText(errBody).slice(0, 180)}`,
+        lastSuccessfulCheck: recordOutcome("google-maps", "error", checkedAt),
+        requiredAction: r2.status === 401 || r2.status === 403 ? "Enable Geocoding API, Places API (New), and Routes API & check key restrictions/billing." : r2.status === 429 ? "Google Maps quota exceeded \u2014 review billing/quotas in Google Cloud Console." : "Verify GOOGLE_MAPS_API_KEY configuration and network connectivity."
+      };
+    } catch (err) {
+      return {
+        id: "google-maps",
+        name: "Google Maps Platform (Geocoding, Places, Routes)",
+        category: "Maps & Routing",
+        status: "error",
+        configured: true,
+        latencyMs: Date.now() - t0,
+        httpStatus: null,
+        errorDetails: sanitizeErrorText(err),
+        lastSuccessfulCheck: recordOutcome("google-maps", "error", checkedAt),
+        requiredAction: "Check outbound network access to geocode.googleapis.com."
+      };
+    }
+  };
+  const probeGeoapify = async () => {
+    if (!input2.geoapifyApiKey) {
+      return {
+        id: "geoapify",
+        name: "Geoapify Maps, Tiles & Geocoding API",
+        category: "Maps & Routing",
+        status: "not_configured",
+        configured: false,
+        latencyMs: null,
+        httpStatus: null,
+        errorDetails: "GEOAPIFY_API_KEY is not set; using OSM Nominatim / OSRM fallbacks.",
+        lastSuccessfulCheck: recordOutcome("geoapify", "not_configured", checkedAt),
+        requiredAction: "Optional: set GEOAPIFY_API_KEY in server environment variables (required on Vercel for Geoapify tiles/routing)."
+      };
+    }
+    const t0 = Date.now();
+    try {
+      const r2 = await fetch(
+        `https://api.geoapify.com/v1/geocode/search?text=New%20Delhi&filter=countrycode:in&limit=1&apiKey=${encodeURIComponent(input2.geoapifyApiKey)}`,
+        { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5e3) }
+      );
+      const latencyMs = Date.now() - t0;
+      if (r2.ok) {
+        return {
+          id: "geoapify",
+          name: "Geoapify Maps, Tiles & Geocoding API",
+          category: "Maps & Routing",
+          status: "healthy",
+          configured: true,
+          latencyMs,
+          httpStatus: r2.status,
+          errorDetails: null,
+          lastSuccessfulCheck: recordOutcome("geoapify", "healthy", checkedAt),
+          requiredAction: "None \u2014 Geoapify API is healthy."
+        };
+      }
+      return {
+        id: "geoapify",
+        name: "Geoapify Maps, Tiles & Geocoding API",
+        category: "Maps & Routing",
+        status: "error",
+        configured: true,
+        latencyMs,
+        httpStatus: r2.status,
+        errorDetails: `Geoapify returned HTTP ${r2.status}`,
+        lastSuccessfulCheck: recordOutcome("geoapify", "error", checkedAt),
+        requiredAction: r2.status === 401 || r2.status === 403 ? "Verify GEOAPIFY_API_KEY is active and valid in Geoapify dashboard." : r2.status === 429 ? "Geoapify daily credit limit reached \u2014 check plan quota." : "Retry shortly or inspect Geoapify service status."
+      };
+    } catch (err) {
+      return {
+        id: "geoapify",
+        name: "Geoapify Maps, Tiles & Geocoding API",
+        category: "Maps & Routing",
+        status: "error",
+        configured: true,
+        latencyMs: Date.now() - t0,
+        httpStatus: null,
+        errorDetails: sanitizeErrorText(err),
+        lastSuccessfulCheck: recordOutcome("geoapify", "error", checkedAt),
+        requiredAction: "Check outbound network access to api.geoapify.com."
+      };
+    }
+  };
+  const probeStripe = async () => {
+    if (input2.stripeInitError) {
+      return {
+        id: "stripe",
+        name: "Stripe Online Payments",
+        category: "Payments",
+        status: "error",
+        configured: true,
+        latencyMs: null,
+        httpStatus: 500,
+        errorDetails: sanitizeErrorText(input2.stripeInitError),
+        lastSuccessfulCheck: recordOutcome("stripe", "error", checkedAt),
+        requiredAction: "Verify STRIPE_SECRET_KEY format (sk_test_... or sk_live_...)."
+      };
+    }
+    if (!input2.stripeClient) {
+      return {
+        id: "stripe",
+        name: "Stripe Online Payments",
+        category: "Payments",
+        status: "not_configured",
+        configured: false,
+        latencyMs: null,
+        httpStatus: null,
+        errorDetails: "STRIPE_SECRET_KEY is not set. Online payments return 503; Pay on Delivery works.",
+        lastSuccessfulCheck: recordOutcome("stripe", "not_configured", checkedAt),
+        requiredAction: "Set STRIPE_SECRET_KEY in server environment variables / Vercel to enable online checkout."
+      };
+    }
+    const t0 = Date.now();
+    try {
+      await withProbeTimeout(input2.stripeClient.balance.retrieve(), 5500, "Stripe balance.retrieve");
+      return {
+        id: "stripe",
+        name: "Stripe Online Payments",
+        category: "Payments",
+        status: "healthy",
+        configured: true,
+        latencyMs: Date.now() - t0,
+        httpStatus: 200,
+        errorDetails: null,
+        lastSuccessfulCheck: recordOutcome("stripe", "healthy", checkedAt),
+        requiredAction: "None \u2014 Stripe API credentials verified."
+      };
+    } catch (err) {
+      const errObj = err;
+      const httpStatus = typeof errObj?.statusCode === "number" ? errObj.statusCode : null;
+      return {
+        id: "stripe",
+        name: "Stripe Online Payments",
+        category: "Payments",
+        status: "error",
+        configured: true,
+        latencyMs: Date.now() - t0,
+        httpStatus,
+        errorDetails: sanitizeErrorText(err),
+        lastSuccessfulCheck: recordOutcome("stripe", "error", checkedAt),
+        requiredAction: "Verify STRIPE_SECRET_KEY is active, not revoked, and matches the intended mode (test/live)."
+      };
+    }
+  };
+  const probePublicHttp = async (opts) => {
+    const t0 = Date.now();
+    try {
+      const r2 = await fetch(opts.url, {
+        headers: opts.headers,
+        signal: AbortSignal.timeout(5e3)
+      });
+      const latencyMs = Date.now() - t0;
+      if (r2.ok) {
+        return {
+          id: opts.id,
+          name: opts.name,
+          category: opts.category,
+          status: "healthy",
+          configured: true,
+          latencyMs,
+          httpStatus: r2.status,
+          errorDetails: null,
+          lastSuccessfulCheck: recordOutcome(opts.id, "healthy", checkedAt),
+          requiredAction: "None \u2014 public endpoint is reachable."
+        };
+      }
+      const status = opts.degradeOn429 && r2.status === 429 ? "degraded" : "error";
+      return {
+        id: opts.id,
+        name: opts.name,
+        category: opts.category,
+        status,
+        configured: true,
+        latencyMs,
+        httpStatus: r2.status,
+        errorDetails: `HTTP ${r2.status}${r2.status === 429 ? " (Rate limit exceeded)" : ""}`,
+        lastSuccessfulCheck: recordOutcome(opts.id, status, checkedAt),
+        requiredAction: opts.requiredActionOnFail
+      };
+    } catch (err) {
+      return {
+        id: opts.id,
+        name: opts.name,
+        category: opts.category,
+        status: "error",
+        configured: true,
+        latencyMs: Date.now() - t0,
+        httpStatus: null,
+        errorDetails: sanitizeErrorText(err),
+        lastSuccessfulCheck: recordOutcome(opts.id, "error", checkedAt),
+        requiredAction: opts.requiredActionOnFail
+      };
+    }
+  };
+  const probeBgRemoval = async () => {
+    const status = getBgRemovalProviderStatus();
+    const hasExternal = status.removeBgConfigured || status.clipdropConfigured;
+    const isLocalReady = status.neuralLocalReady;
+    const health = hasExternal || isLocalReady ? "healthy" : "degraded";
+    return {
+      id: "bg-removal",
+      name: "Background Removal & Studio Enhancement",
+      category: "AI & Media",
+      status: health,
+      configured: true,
+      latencyMs: 0,
+      httpStatus: 200,
+      errorDetails: !hasExternal && !isLocalReady ? "No external bg-removal key (REMOVE_BG_API_KEY / CLIPDROP_API_KEY) and local neural engine disabled on serverless." : null,
+      lastSuccessfulCheck: recordOutcome("bg-removal", health, checkedAt),
+      requiredAction: hasExternal ? `Active provider: ${status.activeProvider}.` : isLocalReady ? "None \u2014 built-in local Neural + Sharp engine active (\u20B90/photo)." : "Optional: set REMOVE_BG_API_KEY or CLIPDROP_API_KEY for full background cutout on Vercel."
+    };
+  };
+  const barcodeState = getBarcodeProviderStatus();
+  const probeUpcItemDb = async () => {
+    if (barcodeState.upcItemDbRateLimited) {
+      const waitMin = Math.max(1, Math.ceil((barcodeState.upcItemDbCooldownUntilMs - Date.now()) / 6e4));
+      return {
+        id: "upcitemdb",
+        name: "UPCitemdb Barcode Catalog (Trial Fallback)",
+        category: "Public Catalog",
+        status: "degraded",
+        configured: true,
+        latencyMs: null,
+        httpStatus: 429,
+        errorDetails: `Rate limited (HTTP 429) \u2014 cooldown active for ~${waitMin} min. Open Food Facts remains active.`,
+        lastSuccessfulCheck: recordOutcome("upcitemdb", "degraded", checkedAt),
+        requiredAction: "No urgent action needed \u2014 Open Food Facts handles Indian/global barcodes; UPCitemdb auto-resumes after cooldown."
+      };
+    }
+    return probePublicHttp({
+      id: "upcitemdb",
+      name: "UPCitemdb Barcode Catalog (Trial Fallback)",
+      category: "Public Catalog",
+      url: "https://api.upcitemdb.com/prod/trial/lookup?upc=012993441012",
+      degradeOn429: true,
+      requiredActionOnFail: "Public trial API is rate-limited (HTTP 429). Open Food Facts remains primary; upgrade UPCitemdb only if needed."
+    });
+  };
+  const checks = await Promise.all([
+    probeBackendCore(),
+    probeFirebaseAuth(),
+    probeFcmAdmin(),
+    probeGemini(),
+    probeGoogleMaps(),
+    probeGeoapify(),
+    probeStripe(),
+    probeBgRemoval(),
+    probePublicHttp({
+      id: "osm-nominatim",
+      name: "OpenStreetMap Nominatim Geocoding",
+      category: "Maps & Routing",
+      url: "https://nominatim.openstreetmap.org/status?format=json",
+      headers: { "User-Agent": "OPGMart-HealthMonitor/1.0" },
+      degradeOn429: true,
+      requiredActionOnFail: "Public OSM endpoint unreachable or rate-limited; configure Geoapify or Google Maps."
+    }),
+    probePublicHttp({
+      id: "osrm-routing",
+      name: "OSRM Public Road Routing",
+      category: "Maps & Routing",
+      url: "https://router.project-osrm.org/route/v1/driving/77.209,28.6139;77.229,28.6239?overview=false",
+      degradeOn429: true,
+      requiredActionOnFail: "Public OSRM routing unreachable; configure Geoapify or Google Routes API."
+    }),
+    probePublicHttp({
+      id: "india-post",
+      name: "India Post PIN Code API",
+      category: "Public Catalog",
+      url: "https://api.postalpincode.in/pincode/110001",
+      requiredActionOnFail: "India Post public API unreachable; built-in regional PIN directory still covers fallback areas."
+    }),
+    probePublicHttp({
+      id: "open-food-facts",
+      name: "Open Food Facts Barcode Catalog",
+      category: "Public Catalog",
+      url: "https://world.openfoodfacts.org/api/v2/product/8901058000290.json?fields=product_name",
+      headers: { "User-Agent": "OPM-MART-Catalog/1.0 (+https://opmmart.local)" },
+      requiredActionOnFail: "Open Food Facts unreachable; manual/AI photo product entry remains available."
+    }),
+    probeUpcItemDb()
+  ]);
+  const summary = {
+    total: checks.length,
+    healthy: checks.filter((c) => c.status === "healthy").length,
+    degraded: checks.filter((c) => c.status === "degraded").length,
+    error: checks.filter((c) => c.status === "error").length,
+    notConfigured: checks.filter((c) => c.status === "not_configured").length
+  };
+  const overallStatus = summary.error > 0 ? "error" : summary.degraded > 0 ? "degraded" : "healthy";
+  return {
+    overallStatus,
+    checkedAt,
+    summary,
+    environment: {
+      runtime: `Node ${process.version}`,
+      isVercel: process.env.VERCEL === "1",
+      projectId: input2.projectId,
+      databaseId: input2.databaseId
+    },
+    checks
   };
 }
 
@@ -143505,11 +144115,60 @@ function isAllowedCorsOrigin(origin, req) {
   }
   return false;
 }
-var adminApp = getApps().length > 0 ? getApp() : initializeApp({
-  projectId: firebaseConfig.projectId
-});
-var adminAuth = getAuth(adminApp);
-var adminMessaging = getMessaging(adminApp);
+var cachedAdminApp = null;
+var cachedAdminAuth = null;
+var cachedAdminMessaging = null;
+var adminAppInitError = null;
+var adminAuthInitError = null;
+var adminMessagingInitError = null;
+function getFirebaseAdminApp() {
+  if (cachedAdminApp) return cachedAdminApp;
+  try {
+    cachedAdminApp = getApps().length > 0 ? getApp() : initializeApp({
+      projectId: firebaseConfig.projectId
+    });
+    adminAppInitError = null;
+    return cachedAdminApp;
+  } catch (err) {
+    adminAppInitError = err instanceof Error ? err.message : String(err);
+    console.error("[OPM Firebase Admin Init Error]", redactSensitiveText(adminAppInitError));
+    return null;
+  }
+}
+function getFirebaseAdminAuth() {
+  if (cachedAdminAuth) return cachedAdminAuth;
+  const appInstance = getFirebaseAdminApp();
+  if (!appInstance) {
+    adminAuthInitError = adminAppInitError || "Firebase Admin App unavailable.";
+    return null;
+  }
+  try {
+    cachedAdminAuth = getAuth(appInstance);
+    adminAuthInitError = null;
+    return cachedAdminAuth;
+  } catch (err) {
+    adminAuthInitError = err instanceof Error ? err.message : String(err);
+    console.error("[OPM Firebase Admin Auth Init Error]", redactSensitiveText(adminAuthInitError));
+    return null;
+  }
+}
+function getFirebaseAdminMessaging() {
+  if (cachedAdminMessaging) return cachedAdminMessaging;
+  const appInstance = getFirebaseAdminApp();
+  if (!appInstance) {
+    adminMessagingInitError = adminAppInitError || "Firebase Admin App unavailable.";
+    return null;
+  }
+  try {
+    cachedAdminMessaging = getMessaging(appInstance);
+    adminMessagingInitError = null;
+    return cachedAdminMessaging;
+  } catch (err) {
+    adminMessagingInitError = err instanceof Error ? err.message : String(err);
+    console.error("[OPM Firebase Admin Messaging Init Error]", redactSensitiveText(adminMessagingInitError));
+    return null;
+  }
+}
 var FCM_REGISTRY_DISK_PATH = "/tmp/opm_fcm_registry_v1.json";
 var fcmTokenRegistryByUid = /* @__PURE__ */ new Map();
 function hydrateFcmRegistry() {
@@ -143560,6 +144219,27 @@ function removeServerInvalidTokens(tokensToRemove) {
   if (changed) persistFcmRegistry();
 }
 var recentPushDispatchCache = /* @__PURE__ */ new Map();
+var pushRateLimitBySenderUid = /* @__PURE__ */ new Map();
+function checkPushSenderRateLimit(uid) {
+  const now = Date.now();
+  const windowMs = 6e4;
+  const maxPerWindow = 25;
+  const current = pushRateLimitBySenderUid.get(uid);
+  if (!current || now - current.windowStartMs > windowMs) {
+    pushRateLimitBySenderUid.set(uid, { count: 1, windowStartMs: now });
+    if (pushRateLimitBySenderUid.size > 500) {
+      for (const [k, v] of pushRateLimitBySenderUid.entries()) {
+        if (now - v.windowStartMs > windowMs) pushRateLimitBySenderUid.delete(k);
+      }
+    }
+    return true;
+  }
+  if (current.count >= maxPerWindow) {
+    return false;
+  }
+  current.count += 1;
+  return true;
+}
 function unregisterServerFcmDevice(params) {
   const existing = fcmTokenRegistryByUid.get(params.uid);
   if (!existing || existing.length === 0) return false;
@@ -143612,7 +144292,11 @@ async function sendMulticastFcmPush(params) {
   }
   const pushTag = buildPushNotificationTag(params.orderId, params.type);
   try {
-    const response = await adminMessaging.sendEachForMulticast({
+    const messaging = getFirebaseAdminMessaging();
+    if (!messaging) {
+      throw new Error(adminMessagingInitError || "Firebase Admin Messaging is unavailable.");
+    }
+    const response = await messaging.sendEachForMulticast({
       tokens: params.targets.map((t2) => t2.token),
       data: {
         orderId: String(params.orderId || ""),
@@ -143672,7 +144356,25 @@ async function sendMulticastFcmPush(params) {
   }
 }
 var stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim() || "";
-var stripeClient = stripeSecretKey ? new stripe_esm_node_default(stripeSecretKey) : null;
+var cachedStripeClient;
+var stripeInitError = null;
+function getStripeClient() {
+  if (cachedStripeClient !== void 0) return cachedStripeClient;
+  if (!stripeSecretKey) {
+    cachedStripeClient = null;
+    stripeInitError = null;
+    return null;
+  }
+  try {
+    cachedStripeClient = new stripe_esm_node_default(stripeSecretKey);
+    stripeInitError = null;
+  } catch (err) {
+    cachedStripeClient = null;
+    stripeInitError = err instanceof Error ? err.message : String(err);
+    console.error("[OPM Stripe Init Error]", redactSensitiveText(stripeInitError));
+  }
+  return cachedStripeClient;
+}
 var rawGoogleMapsKey = (process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || "").trim().replace(/^(?:GOOGLE_MAPS_API_KEY|VITE_GOOGLE_MAPS_API_KEY)=/i, "").replace(/^['"]+|['"]+$/g, "").trim();
 var googleMapsApiKey = rawGoogleMapsKey && !/^(?:your_|my_)/i.test(rawGoogleMapsKey) ? rawGoogleMapsKey : "";
 var GOOGLE_MAPS_SOLUTION_ID = "gmp_mcp_codeassist_v1_aistudio";
@@ -143689,14 +144391,32 @@ function handleGoogleHttpFailure(status, context) {
 var geoapifyApiKey = (process.env.GEOAPIFY_API_KEY || "").trim().replace(/^GEOAPIFY_API_KEY=/i, "").replace(/^['"]+|['"]+$/g, "").trim();
 var rawGeminiKey = (process.env.GEMINI_API_KEY || "").trim().replace(/^GEMINI_API_KEY=/i, "").replace(/^['"]+|['"]+$/g, "").trim();
 var geminiApiKey = rawGeminiKey && rawGeminiKey !== "MY_GEMINI_API_KEY" ? rawGeminiKey : "";
-var geminiClient = geminiApiKey ? new GoogleGenAI2({
-  apiKey: geminiApiKey,
-  httpOptions: {
-    headers: {
-      "User-Agent": "aistudio-build"
-    }
+var cachedGeminiClient;
+var geminiInitError = null;
+function getGeminiClient() {
+  if (cachedGeminiClient !== void 0) return cachedGeminiClient;
+  if (!geminiApiKey) {
+    cachedGeminiClient = null;
+    geminiInitError = null;
+    return null;
   }
-}) : null;
+  try {
+    cachedGeminiClient = new GoogleGenAI2({
+      apiKey: geminiApiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build"
+        }
+      }
+    });
+    geminiInitError = null;
+  } catch (err) {
+    cachedGeminiClient = null;
+    geminiInitError = err instanceof Error ? err.message : String(err);
+    console.error("[OPM Gemini Init Error]", redactSensitiveText(geminiInitError));
+  }
+  return cachedGeminiClient;
+}
 function isValidLatLng(lat, lng) {
   return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (Math.abs(lat) > 5e-4 || Math.abs(lng) > 5e-4);
 }
@@ -144189,7 +144909,15 @@ var requireFirebaseAuth = asyncHandler(async (req, res, next) => {
       res.status(401).json({ error: "Missing Authorization Bearer token" });
       return;
     }
-    const decoded = await adminAuth.verifyIdToken(token);
+    const adminAuthInstance = getFirebaseAdminAuth();
+    if (!adminAuthInstance) {
+      res.status(503).json({
+        error: "Authentication verification service temporarily unavailable.",
+        code: "FIREBASE_ADMIN_AUTH_UNAVAILABLE"
+      });
+      return;
+    }
+    const decoded = await adminAuthInstance.verifyIdToken(token);
     req.uid = decoded.uid;
     req.email = decoded.email;
     req.emailVerified = Boolean(decoded.email_verified);
@@ -144595,24 +145323,39 @@ function createApiApp() {
     next();
   });
   app.use(import_express.default.json({ limit: "25mb" }));
-  const healthPayload = JSON.stringify({
-    ok: true,
-    stripeConfigured: Boolean(stripeClient),
-    googleMapsConfigured: Boolean(googleMapsApiKey),
-    geoapifyConfigured: Boolean(geoapifyApiKey),
-    aiConfigured: Boolean(geminiClient),
-    mapStyle: googleMapsApiKey ? "google-maps" : "osm-bright",
-    routeMode: "two-wheeler-drive"
-  });
+  const buildHealthPayload = () => {
+    const stripeReady = Boolean(stripeSecretKey && !stripeInitError);
+    const geminiReady = Boolean(geminiApiKey && !geminiInitError);
+    const sdkErrors = [];
+    if (adminAppInitError) sdkErrors.push(`firebase-admin: ${redactSensitiveText(adminAppInitError)}`);
+    if (adminAuthInitError) sdkErrors.push(`firebase-auth: ${redactSensitiveText(adminAuthInitError)}`);
+    if (adminMessagingInitError) sdkErrors.push(`firebase-messaging: ${redactSensitiveText(adminMessagingInitError)}`);
+    if (stripeInitError) sdkErrors.push(`stripe: ${redactSensitiveText(stripeInitError)}`);
+    if (geminiInitError) sdkErrors.push(`gemini: ${redactSensitiveText(geminiInitError)}`);
+    return JSON.stringify({
+      ok: sdkErrors.length === 0,
+      stripeConfigured: stripeReady,
+      googleMapsConfigured: Boolean(googleMapsApiKey),
+      googleMapsCircuitOpen: Date.now() < googleMapsCircuitOpenUntil,
+      geoapifyConfigured: Boolean(geoapifyApiKey),
+      aiConfigured: geminiReady,
+      vapidConfigured: isVapidEnvConfigured(),
+      mapStyle: googleMapsApiKey ? "google-maps" : "osm-bright",
+      routeMode: "two-wheeler-drive",
+      ...sdkErrors.length > 0 ? { sdkErrors } : {}
+    });
+  };
   app.get("/api", (_req, res) => {
     res.statusCode = 200;
+    res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.end(healthPayload);
+    res.end(buildHealthPayload());
   });
   app.get("/api/health", (_req, res) => {
     res.statusCode = 200;
+    res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.end(healthPayload);
+    res.end(buildHealthPayload());
   });
   app.get("/api/admin/verify", requireFirebaseAuth, requireAdminAuth, (req, res) => {
     res.json({
@@ -144623,6 +145366,38 @@ function createApiApp() {
       databaseId: firebaseConfig.firestoreDatabaseId || "(default)"
     });
   });
+  app.get(
+    "/api/admin/api-health",
+    requireFirebaseAuth,
+    requireAdminAuth,
+    asyncHandler(async (_req, res) => {
+      const adminAuthInstance = getFirebaseAdminAuth();
+      const adminMessagingInstance = getFirebaseAdminMessaging();
+      const totalServerCachedTokens = Array.from(fcmTokenRegistryByUid.values()).reduce(
+        (acc, list) => acc + list.length,
+        0
+      );
+      const report = await runLiveApiHealthChecks({
+        projectId: firebaseConfig.projectId,
+        databaseId: firebaseConfig.firestoreDatabaseId || "(default)",
+        vapidConfigured: isVapidEnvConfigured(),
+        googleMapsApiKey,
+        googleMapsCircuitOpenUntil,
+        geoapifyApiKey,
+        geminiClient: getGeminiClient(),
+        geminiInitError,
+        stripeClient: getStripeClient(),
+        stripeInitError,
+        adminAuthReady: Boolean(adminAuthInstance),
+        adminAuthError: adminAuthInitError,
+        adminMessaging: adminMessagingInstance,
+        adminMessagingError: adminMessagingInitError,
+        serverCachedFcmTokens: totalServerCachedTokens
+      });
+      res.setHeader("Cache-Control", "no-store");
+      res.json(report);
+    })
+  );
   app.post("/api/admin/financial-report", requireFirebaseAuth, requireAdminAuth, (req, res) => {
     const parsed = AdminFinancialReportSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -144705,6 +145480,15 @@ function createApiApp() {
       res.status(400).json({ error: "Invalid push notification payload" });
       return;
     }
+    const isAdminCaller = Boolean(req.email) && req.email.toLowerCase() === ADMIN_EMAIL.toLowerCase() && req.emailVerified === true;
+    if (parsed.data.type === "test_push" && !isAdminCaller) {
+      res.status(403).json({ error: "Only verified Admin can dispatch test_push notifications." });
+      return;
+    }
+    if (req.uid && !isAdminCaller && !checkPushSenderRateLimit(req.uid)) {
+      res.status(429).json({ error: "Too many push notification requests. Please slow down." });
+      return;
+    }
     const dedupKey = buildPushDedupKey({
       recipientUid: parsed.data.recipientUid,
       orderId: parsed.data.orderId,
@@ -144762,32 +145546,39 @@ function createApiApp() {
     let fcmApiAuthorized = false;
     let fcmProbeStatus = "error";
     let fcmProbeMessage = "";
-    try {
-      await adminMessaging.send(
-        {
-          token: "opm_diagnostic_probe_invalid_token_check_0000",
-          data: { opm_probe: "1" }
-        },
-        true
-      );
-      fcmApiAuthorized = true;
-      fcmProbeStatus = "authorized";
-      fcmProbeMessage = "FCM Admin Messaging API responded positively.";
-    } catch (err) {
-      const code = String(err?.code || "");
-      const msg = err instanceof Error ? err.message : String(err);
-      if (isFcmPermissionOrCredentialError(code) || isFcmPermissionOrCredentialError(msg)) {
-        fcmApiAuthorized = false;
-        fcmProbeStatus = "iam_denied";
-        fcmProbeMessage = `${code ? `${code}: ` : ""}${msg}`;
-      } else if (code === "messaging/invalid-argument" || code === "messaging/registration-token-not-registered" || msg.toLowerCase().includes("not a valid fcm registration token") || msg.toLowerCase().includes("requested entity was not found")) {
+    const messagingInstance = getFirebaseAdminMessaging();
+    const appInstance = getFirebaseAdminApp();
+    if (!messagingInstance) {
+      fcmProbeStatus = "error";
+      fcmProbeMessage = adminMessagingInitError || "Firebase Admin Messaging failed to initialize.";
+    } else {
+      try {
+        await messagingInstance.send(
+          {
+            token: "opm_diagnostic_probe_invalid_token_check_0000",
+            data: { opm_probe: "1" }
+          },
+          true
+        );
         fcmApiAuthorized = true;
         fcmProbeStatus = "authorized";
-        fcmProbeMessage = "Backend FCM v1 credentials & project permission verified.";
-      } else {
-        fcmApiAuthorized = false;
-        fcmProbeStatus = "error";
-        fcmProbeMessage = `${code ? `${code}: ` : ""}${msg}`;
+        fcmProbeMessage = "FCM Admin Messaging API responded positively.";
+      } catch (err) {
+        const code = String(err?.code || "");
+        const msg = err instanceof Error ? err.message : String(err);
+        if (isFcmPermissionOrCredentialError(code) || isFcmPermissionOrCredentialError(msg)) {
+          fcmApiAuthorized = false;
+          fcmProbeStatus = "iam_denied";
+          fcmProbeMessage = `${code ? `${code}: ` : ""}${msg}`;
+        } else if (code === "messaging/invalid-argument" || code === "messaging/registration-token-not-registered" || msg.toLowerCase().includes("not a valid fcm registration token") || msg.toLowerCase().includes("requested entity was not found")) {
+          fcmApiAuthorized = true;
+          fcmProbeStatus = "authorized";
+          fcmProbeMessage = "Backend FCM v1 credentials & project permission verified.";
+        } else {
+          fcmApiAuthorized = false;
+          fcmProbeStatus = "error";
+          fcmProbeMessage = `${code ? `${code}: ` : ""}${msg}`;
+        }
       }
     }
     const totalServerCachedTokens = Array.from(fcmTokenRegistryByUid.values()).reduce(
@@ -144797,7 +145588,7 @@ function createApiApp() {
     res.json({
       projectId: firebaseConfig.projectId,
       vapidKeyConfigured: isVapidEnvConfigured(),
-      adminSdkInitialized: Boolean(adminApp && adminMessaging),
+      adminSdkInitialized: Boolean(appInstance && messagingInstance),
       cloudFunctionsConfigured: true,
       fcmApiAuthorized,
       fcmProbeStatus,
@@ -144869,11 +145660,12 @@ function createApiApp() {
   }));
   app.get("/api/ai/photoshoot-status", requireFirebaseAuth, (_req, res) => {
     const bgRemoval = getBgRemovalProviderStatus();
+    const aiReady = Boolean(getGeminiClient());
     res.json({
-      visionConfigured: Boolean(geminiClient),
+      visionConfigured: aiReady,
       visionModel: "gemini-4-hydrogen",
       generativeImageModelAvailable: false,
-      studioMode: geminiClient ? "vision-guided-bg-removal-studio" : "neural-bg-removal-studio",
+      studioMode: aiReady ? "vision-guided-bg-removal-studio" : "neural-bg-removal-studio",
       bgRemoval,
       webpOptimization: true,
       pureWhiteStudio: true,
@@ -144883,7 +145675,7 @@ function createApiApp() {
         {
           id: "ai-vision",
           name: "Photo + Link AI Auto-Fill (gemini-4-hydrogen)",
-          configured: Boolean(geminiClient),
+          configured: aiReady,
           costLabel: "Standard Gemini API tier (free quota / low token cost)"
         },
         {
@@ -144899,7 +145691,7 @@ function createApiApp() {
           costLabel: "\u20B90 / scan (On-device Camera + Open Facts Public Catalog)"
         }
       ],
-      note: geminiClient ? `Real background removal (${bgRemoval.activeProvider}), pure #FFFFFF studio + transparent PNG cutout, HD WebP optimization, and Gemini Vision (gemini-4-hydrogen) analysis are active.` : `Real background removal (${bgRemoval.activeProvider}), pure #FFFFFF studio + transparent PNG cutout, and HD WebP optimization are active.`
+      note: aiReady ? `Real background removal (${bgRemoval.activeProvider}), pure #FFFFFF studio + transparent PNG cutout, HD WebP optimization, and Gemini Vision (gemini-4-hydrogen) analysis are active.` : `Real background removal (${bgRemoval.activeProvider}), pure #FFFFFF studio + transparent PNG cutout, and HD WebP optimization are active.`
     });
   });
   const BarcodeLookupSchema = external_exports.object({
@@ -144930,7 +145722,8 @@ function createApiApp() {
     }
   }));
   async function executeProductVisionScan(cleanedPhotos, shopHint, linkContext) {
-    if (!geminiClient) {
+    const activeGemini = getGeminiClient();
+    if (!activeGemini) {
       throw new Error("GEMINI_NOT_CONFIGURED");
     }
     const categoryVisionGuide = buildCategoryVisionInstructions(shopHint);
@@ -144971,197 +145764,202 @@ ${linkContext.summaryText}
       );
     }
     const userPrompt = promptSegments.join(" ");
-    const callVision = () => geminiClient.models.generateContent({
-      model: "gemini-4-hydrogen",
-      contents: {
-        parts: [
-          ...cleanedPhotos.map((img) => ({
-            inlineData: {
-              mimeType: img.mimeType,
-              data: img.data
-            }
-          })),
-          { text: userPrompt }
-        ]
-      },
-      config: {
-        systemInstruction: systemPrompt,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            identified: {
-              type: Type.BOOLEAN,
-              description: "True if a recognizable product is identified from photos and/or product link."
-            },
-            productName: {
-              type: Type.STRING,
-              description: "Concise accurate product title. Empty string if unclear."
-            },
-            category: {
-              type: Type.STRING,
-              description: "Best category from Women's Clothing, Men's Clothing, Footwear, Mobile Phones, Electronics, Furniture, Grocery, Building Materials, Cement, Steel, Fruits & Vegetables, Medical, Dairy, Restaurant/Food, or accurate custom category."
-            },
-            subcategory: {
-              type: Type.STRING,
-              description: 'Specific subcategory e.g. "Salwar Suit", "Formal Shirt", "Running Shoes", "5G Smartphone", "Teak Chair", "Atta Packet", "PPC Cement". Empty if unclear.'
-            },
-            brand: {
-              type: Type.STRING,
-              description: "Brand or manufacturer name if clearly visible or verified in link. Empty string if unbranded or unclear."
-            },
-            model: {
-              type: Type.STRING,
-              description: 'Exact model name/number ONLY if clearly legible in photos or stated on official product link. Otherwise "".'
-            },
-            productType: {
-              type: Type.STRING,
-              description: "Specific product style or variant summary. Empty string if unclear."
-            },
-            colour: {
-              type: Type.STRING,
-              description: "True colour(s) visible on product or verified in product link. Empty string if unclear."
-            },
-            material: {
-              type: Type.STRING,
-              description: 'Visible fabric or construction material ONLY if clearly observable or stated (e.g. Cotton, Leather, Wood, HDPE). Otherwise "".'
-            },
-            sizeOrVariant: {
-              type: Type.STRING,
-              description: 'Visible size, dimensions, RAM/storage combo, grade, or variant if readable/stated. Otherwise "".'
-            },
-            weight: {
-              type: Type.STRING,
-              description: 'Net weight, gross weight, or volume ONLY if clearly printed or stated (e.g. "50 Kg", "500 g", "1 Litre", "185 g"). Otherwise "".'
-            },
-            quantity: {
-              type: Type.STRING,
-              description: 'Printed pack count or net quantity ONLY if readable (e.g. "Pack of 2", "50 Kg Bag"). Otherwise "".'
-            },
-            unit: {
-              type: Type.STRING,
-              description: "Recommended selling unit such as Piece, Pair, Set, Bag, Kg, 500g, Litre, Packet, Box, Ton, Plate, Meter, Feet, Strip, Bottle, Dozen."
-            },
-            packagingDetails: {
-              type: Type.STRING,
-              description: 'Packaging type & pack contents ONLY if visible or stated (e.g. "Sealed Cardboard Box with Charger", "50 Kg Moisture-Proof HDPE Bag"). Otherwise "".'
-            },
-            additionalInfo: {
-              type: Type.STRING,
-              description: 'Other verified product details like warranty, shelf life, certifications (ISI/FSSAI/BIS), care instructions, or compatibility. Otherwise "".'
-            },
-            description: {
-              type: Type.STRING,
-              description: "Helpful 2-3 sentence shopper-ready product description grounded strictly in verified product details."
-            },
-            features: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: "Up to 10 concise visible/verified product highlights or key features."
-            },
-            specifications: {
-              type: Type.ARRAY,
-              items: {
+    const callVision = () => Promise.race([
+      activeGemini.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: {
+          parts: [
+            ...cleanedPhotos.map((img) => ({
+              inlineData: {
+                mimeType: img.mimeType,
+                data: img.data
+              }
+            })),
+            { text: userPrompt }
+          ]
+        },
+        config: {
+          systemInstruction: systemPrompt,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              identified: {
+                type: Type.BOOLEAN,
+                description: "True if a recognizable product is identified from photos and/or product link."
+              },
+              productName: {
+                type: Type.STRING,
+                description: "Concise accurate product title. Empty string if unclear."
+              },
+              category: {
+                type: Type.STRING,
+                description: "Best category from Women's Clothing, Men's Clothing, Footwear, Mobile Phones, Electronics, Furniture, Grocery, Building Materials, Cement, Steel, Fruits & Vegetables, Medical, Dairy, Restaurant/Food, or accurate custom category."
+              },
+              subcategory: {
+                type: Type.STRING,
+                description: 'Specific subcategory e.g. "Salwar Suit", "Formal Shirt", "Running Shoes", "5G Smartphone", "Teak Chair", "Atta Packet", "PPC Cement". Empty if unclear.'
+              },
+              brand: {
+                type: Type.STRING,
+                description: "Brand or manufacturer name if clearly visible or verified in link. Empty string if unbranded or unclear."
+              },
+              model: {
+                type: Type.STRING,
+                description: 'Exact model name/number ONLY if clearly legible in photos or stated on official product link. Otherwise "".'
+              },
+              productType: {
+                type: Type.STRING,
+                description: "Specific product style or variant summary. Empty string if unclear."
+              },
+              colour: {
+                type: Type.STRING,
+                description: "True colour(s) visible on product or verified in product link. Empty string if unclear."
+              },
+              material: {
+                type: Type.STRING,
+                description: 'Visible fabric or construction material ONLY if clearly observable or stated (e.g. Cotton, Leather, Wood, HDPE). Otherwise "".'
+              },
+              sizeOrVariant: {
+                type: Type.STRING,
+                description: 'Visible size, dimensions, RAM/storage combo, grade, or variant if readable/stated. Otherwise "".'
+              },
+              weight: {
+                type: Type.STRING,
+                description: 'Net weight, gross weight, or volume ONLY if clearly printed or stated (e.g. "50 Kg", "500 g", "1 Litre", "185 g"). Otherwise "".'
+              },
+              quantity: {
+                type: Type.STRING,
+                description: 'Printed pack count or net quantity ONLY if readable (e.g. "Pack of 2", "50 Kg Bag"). Otherwise "".'
+              },
+              unit: {
+                type: Type.STRING,
+                description: "Recommended selling unit such as Piece, Pair, Set, Bag, Kg, 500g, Litre, Packet, Box, Ton, Plate, Meter, Feet, Strip, Bottle, Dozen."
+              },
+              packagingDetails: {
+                type: Type.STRING,
+                description: 'Packaging type & pack contents ONLY if visible or stated (e.g. "Sealed Cardboard Box with Charger", "50 Kg Moisture-Proof HDPE Bag"). Otherwise "".'
+              },
+              additionalInfo: {
+                type: Type.STRING,
+                description: 'Other verified product details like warranty, shelf life, certifications (ISI/FSSAI/BIS), care instructions, or compatibility. Otherwise "".'
+              },
+              description: {
+                type: Type.STRING,
+                description: "Helpful 2-3 sentence shopper-ready product description grounded strictly in verified product details."
+              },
+              features: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: "Up to 10 concise visible/verified product highlights or key features."
+              },
+              specifications: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    label: { type: Type.STRING },
+                    value: { type: Type.STRING },
+                    confirmed: { type: Type.BOOLEAN }
+                  },
+                  required: ["label", "value"]
+                },
+                description: "Category-specific key/value attributes observed in photos or verified product page (never invent values or prices)."
+              },
+              fieldsRequiringConfirmation: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: "List of attributes that could not be verified with certainty and must be confirmed by the retailer."
+              },
+              hsnCode: {
+                type: Type.STRING,
+                description: '4-to-8 digit Indian HSN code (digits only) if confident, otherwise "".'
+              },
+              gstPercent: {
+                type: Type.STRING,
+                description: 'Applicable Indian GST slab ("0", "5", "12", "18", "28") ONLY if confident, otherwise "".'
+              },
+              gstTaxStatus: {
+                type: Type.STRING,
+                description: 'Tax status: "taxable", "exempt", "nil-rated", "zero-rated", "non-gst", or "".'
+              },
+              confidence: {
+                type: Type.STRING,
+                description: 'Overall identification & classification confidence: "high", "medium", or "low".'
+              },
+              confidenceNote: {
+                type: Type.STRING,
+                description: "Clear English note summarizing what was extracted and what the seller should verify."
+              },
+              missingAnglePrompt: {
+                type: Type.STRING,
+                description: "Helpful prompt telling the seller if another angle (back/label/packaging) helps complete details."
+              },
+              subjectBounds: {
+                type: Type.ARRAY,
+                items: { type: Type.NUMBER },
+                description: "Normalized [ymin, xmin, ymax, xmax] bounding box (0 to 1000) enclosing main product in photo #1."
+              },
+              detailFocusBounds: {
+                type: Type.ARRAY,
+                items: { type: Type.NUMBER },
+                description: "Normalized [ymin, xmin, ymax, xmax] bounding box (0 to 1000) enclosing key detail region in photo #1."
+              },
+              lightingDiagnosis: {
                 type: Type.OBJECT,
                 properties: {
-                  label: { type: Type.STRING },
-                  value: { type: Type.STRING },
-                  confirmed: { type: Type.BOOLEAN }
+                  brightnessAdjust: { type: Type.NUMBER },
+                  contrastAdjust: { type: Type.NUMBER },
+                  warmth: { type: Type.STRING },
+                  backgroundClutterDetected: { type: Type.BOOLEAN }
                 },
-                required: ["label", "value"]
-              },
-              description: "Category-specific key/value attributes observed in photos or verified product page (never invent values or prices)."
+                required: ["brightnessAdjust", "contrastAdjust", "warmth", "backgroundClutterDetected"]
+              }
             },
-            fieldsRequiringConfirmation: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: "List of attributes that could not be verified with certainty and must be confirmed by the retailer."
-            },
-            hsnCode: {
-              type: Type.STRING,
-              description: '4-to-8 digit Indian HSN code (digits only) if confident, otherwise "".'
-            },
-            gstPercent: {
-              type: Type.STRING,
-              description: 'Applicable Indian GST slab ("0", "5", "12", "18", "28") ONLY if confident, otherwise "".'
-            },
-            gstTaxStatus: {
-              type: Type.STRING,
-              description: 'Tax status: "taxable", "exempt", "nil-rated", "zero-rated", "non-gst", or "".'
-            },
-            confidence: {
-              type: Type.STRING,
-              description: 'Overall identification & classification confidence: "high", "medium", or "low".'
-            },
-            confidenceNote: {
-              type: Type.STRING,
-              description: "Clear English note summarizing what was extracted and what the seller should verify."
-            },
-            missingAnglePrompt: {
-              type: Type.STRING,
-              description: "Helpful prompt telling the seller if another angle (back/label/packaging) helps complete details."
-            },
-            subjectBounds: {
-              type: Type.ARRAY,
-              items: { type: Type.NUMBER },
-              description: "Normalized [ymin, xmin, ymax, xmax] bounding box (0 to 1000) enclosing main product in photo #1."
-            },
-            detailFocusBounds: {
-              type: Type.ARRAY,
-              items: { type: Type.NUMBER },
-              description: "Normalized [ymin, xmin, ymax, xmax] bounding box (0 to 1000) enclosing key detail region in photo #1."
-            },
-            lightingDiagnosis: {
-              type: Type.OBJECT,
-              properties: {
-                brightnessAdjust: { type: Type.NUMBER },
-                contrastAdjust: { type: Type.NUMBER },
-                warmth: { type: Type.STRING },
-                backgroundClutterDetected: { type: Type.BOOLEAN }
-              },
-              required: ["brightnessAdjust", "contrastAdjust", "warmth", "backgroundClutterDetected"]
-            }
-          },
-          required: [
-            "identified",
-            "productName",
-            "category",
-            "subcategory",
-            "brand",
-            "model",
-            "productType",
-            "colour",
-            "material",
-            "sizeOrVariant",
-            "weight",
-            "quantity",
-            "unit",
-            "packagingDetails",
-            "additionalInfo",
-            "description",
-            "features",
-            "specifications",
-            "fieldsRequiringConfirmation",
-            "hsnCode",
-            "gstPercent",
-            "gstTaxStatus",
-            "confidence",
-            "confidenceNote",
-            "missingAnglePrompt",
-            "subjectBounds",
-            "detailFocusBounds",
-            "lightingDiagnosis"
-          ]
+            required: [
+              "identified",
+              "productName",
+              "category",
+              "subcategory",
+              "brand",
+              "model",
+              "productType",
+              "colour",
+              "material",
+              "sizeOrVariant",
+              "weight",
+              "quantity",
+              "unit",
+              "packagingDetails",
+              "additionalInfo",
+              "description",
+              "features",
+              "specifications",
+              "fieldsRequiringConfirmation",
+              "hsnCode",
+              "gstPercent",
+              "gstTaxStatus",
+              "confidence",
+              "confidenceNote",
+              "missingAnglePrompt",
+              "subjectBounds",
+              "detailFocusBounds",
+              "lightingDiagnosis"
+            ]
+          }
         }
-      }
-    });
+      }),
+      new Promise((_resolve, reject) => {
+        setTimeout(() => reject(new Error("GEMINI_VISION_TIMEOUT: AI analysis timed out after 42s.")), 42e3);
+      })
+    ]);
     let aiRes;
     try {
       aiRes = await callVision();
     } catch (firstErr) {
       const msg = firstErr instanceof Error ? firstErr.message : "";
-      if (msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("timeout")) {
+      if (msg.includes("503") || msg.includes("UNAVAILABLE")) {
         await new Promise((r2) => setTimeout(r2, 700));
         aiRes = await callVision();
       } else {
@@ -145183,7 +145981,7 @@ ${linkContext.summaryText}
     return sanitizeAiExtractedProduct(parsedJson, shopHint);
   }
   async function handleAiProductVisionRoute(req, res) {
-    if (!geminiClient) {
+    if (!getGeminiClient()) {
       res.status(503).json({
         configured: false,
         error: "AI Product Scanner is not configured (GEMINI_API_KEY missing). You can fill in the product details manually."
@@ -145261,6 +146059,12 @@ ${linkContext.summaryText}
         });
         return;
       }
+      if (errMsg.includes("GEMINI_VISION_TIMEOUT") || errMsg.toLowerCase().includes("timed out")) {
+        res.status(504).json({
+          error: "AI product analysis took too long and timed out. Please retry with fewer photos or enter details manually."
+        });
+        return;
+      }
       res.status(502).json({
         error: "Unable to analyze product details automatically. You can enter product details manually and save."
       });
@@ -145324,7 +146128,7 @@ ${linkContext.summaryText}
     const yPart = `${yMatch[1]}${yMatch[2] || ""}.png`;
     const tileUrl = `https://maps.geoapify.com/v1/tile/osm-bright/${zNum}/${xNum}/${yPart}?apiKey=${encodeURIComponent(geoapifyApiKey)}`;
     try {
-      const tileRes = await fetch(tileUrl);
+      const tileRes = await fetch(tileUrl, { signal: AbortSignal.timeout(8e3) });
       if (!tileRes.ok) {
         res.status(tileRes.status).json({ error: "Failed to load Geoapify map tile." });
         return;
@@ -147058,10 +147862,11 @@ ${linkContext.summaryText}
     });
   }));
   app.post("/api/payments/create-checkout-session", requireFirebaseAuth, asyncHandler(async (req, res) => {
-    if (!stripeClient) {
+    const activeStripe = getStripeClient();
+    if (!activeStripe) {
       res.status(503).json({
         configured: false,
-        error: "STRIPE_SECRET_KEY is not configured in environment secrets. Add it in Secrets or choose Pay on Delivery."
+        error: stripeInitError ? `Stripe initialization error: ${redactSensitiveText(stripeInitError)}` : "STRIPE_SECRET_KEY is not configured in environment secrets. Add it in Secrets or choose Pay on Delivery."
       });
       return;
     }
@@ -147110,7 +147915,7 @@ ${linkContext.summaryText}
           quantity: 1
         });
       }
-      const session = await stripeClient.checkout.sessions.create({
+      const session = await activeStripe.checkout.sessions.create({
         mode: "payment",
         customer_email: payload.customerEmail,
         line_items: lineItems,
@@ -147133,17 +147938,18 @@ ${linkContext.summaryText}
     }
   }));
   app.get("/api/payments/verify-session/:sessionId", requireFirebaseAuth, asyncHandler(async (req, res) => {
-    if (!stripeClient) {
+    const activeStripe = getStripeClient();
+    if (!activeStripe) {
       res.status(503).json({ configured: false, error: "Stripe gateway not configured." });
       return;
     }
-    const sessionId = String(req.params.sessionId || "");
-    if (!sessionId) {
-      res.status(400).json({ error: "Missing sessionId" });
+    const sessionId = String(req.params.sessionId || "").trim();
+    if (!/^cs_(?:test|live)_[a-zA-Z0-9_]+$/.test(sessionId)) {
+      res.status(400).json({ error: "Invalid Stripe sessionId format." });
       return;
     }
     try {
-      const session = await stripeClient.checkout.sessions.retrieve(sessionId);
+      const session = await activeStripe.checkout.sessions.retrieve(sessionId);
       if (session.metadata?.customerUid && session.metadata.customerUid !== req.uid) {
         res.status(403).json({ error: "Forbidden: payment session belongs to another account." });
         return;

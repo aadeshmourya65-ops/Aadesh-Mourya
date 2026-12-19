@@ -329,6 +329,8 @@ let inFlightWatchStreamRecovery: Promise<boolean> | null = null;
 let lastWatchStreamRecoveryAt = 0;
 let networkDisabledByApp = false;
 
+let watchStreamRecoveryCount = 0;
+
 /**
  * Cleanly resets Firestore's active Watch/Write streams when the Listen stream
  * encounters a target-ID desync (e.g. `Target ID already exists: 1002`).
@@ -340,16 +342,18 @@ export async function recoverFirestoreWatchStream(force = false): Promise<boolea
     return inFlightWatchStreamRecovery;
   }
   const now = Date.now();
-  if (!force && now - lastWatchStreamRecoveryAt < 2500) {
+  if (!force && now - lastWatchStreamRecoveryAt < 3500) {
     return true;
   }
 
+  watchStreamRecoveryCount += 1;
   let recovery: Promise<boolean> | null = null;
   recovery = (async (): Promise<boolean> => {
     try {
       networkDisabledByApp = true;
       await disableNetwork(db).catch(() => undefined);
-      await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 90));
+      // Allow all active watch targets to finish draining before reopening the Listen stream
+      await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 250));
       await enableNetwork(db).catch(() => undefined);
       networkDisabledByApp = false;
       lastWatchStreamRecoveryAt = Date.now();
@@ -1087,6 +1091,8 @@ export interface ResilientSnapshotOptions {
   ) => Unsubscribe;
 }
 
+let nextRecoverySlot = 0;
+
 export function subscribeResilientSnapshot<
   AppModelType = DocumentData,
   DbModelType extends DocumentData = DocumentData,
@@ -1112,17 +1118,25 @@ export function subscribeResilientSnapshot(
   options?: ResilientSnapshotOptions
 ): Unsubscribe {
   const maxTargetRetries = options?.maxTargetRetries ?? 4;
-  const baseDelayMs = options?.baseDelayMs ?? 350;
+  const baseDelayMs = options?.baseDelayMs ?? 450;
   const recoverFn = options?.recoverStreamFn ?? (() => recoverFirestoreWatchStream());
 
   let disposed = false;
   let retryCount = 0;
   let retryTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
   let currentUnsub: Unsubscribe = () => {};
+  let errored = false;
 
   const attach = () => {
     if (disposed) return;
-    currentUnsub();
+    if (!errored) {
+      try {
+        currentUnsub();
+      } catch {
+        // Ignore unsubscribe errors on already-closed watch streams
+      }
+    }
+    errored = false;
     const handleNext = (snap: unknown) => {
       if (disposed) return;
       retryCount = 0;
@@ -1131,12 +1145,16 @@ export function subscribeResilientSnapshot(
     };
     const handleError = (err: unknown) => {
       if (disposed) return;
+      errored = true;
       if (isTargetIdCollisionError(err) && retryCount < maxTargetRetries) {
         retryCount += 1;
-        const jitter = Math.floor(Math.random() * 150);
-        const delayMs = Math.min(4500, baseDelayMs * Math.pow(2, retryCount - 1) + jitter);
+        // Stagger colliding listeners so 8-12 streams never re-attach on the same tick
+        const slot = nextRecoverySlot++ % 8;
+        const slotStaggerMs = slot * 140;
+        const jitter = Math.floor(Math.random() * 180);
+        const delayMs = Math.min(5500, baseDelayMs * Math.pow(2, retryCount - 1) + slotStaggerMs + jitter);
         console.warn(
-          `[OPM Firestore Stream Recovery] Re-attaching listener (${retryCount}/${maxTargetRetries}) after target collision:`,
+          `[OPM Firestore Stream Recovery] Re-attaching listener (${retryCount}/${maxTargetRetries}, wave #${watchStreamRecoveryCount}, +${delayMs}ms) after target collision:`,
           err instanceof Error ? err.message : String(err)
         );
         void recoverFn().finally(() => {
@@ -1176,7 +1194,11 @@ export function subscribeResilientSnapshot(
       globalThis.clearTimeout(retryTimer);
       retryTimer = null;
     }
-    currentUnsub();
+    try {
+      currentUnsub();
+    } catch {
+      // Ignore cleanup error on closed watch stream
+    }
   };
 }
 

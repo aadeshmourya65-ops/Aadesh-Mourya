@@ -64,7 +64,10 @@ import {
   deleteProjectFromFirestore,
   fetchProjectsPage,
   fetchShopMaterialsPage,
+  generateUniqueOrderId,
+  getShopById,
   getShopByOwnerUid,
+  getShopMaterialById,
   getUserProfile,
   hydrateShopMaterialsBatch,
   markNotificationRead,
@@ -202,6 +205,12 @@ import { WelcomeScreen } from './components/WelcomeAndAuth';
 import { LanguageQuickToggle, LanguageSelectorView } from './components/LanguageSelectorView';
 import { SplashScreen } from './components/SplashScreen';
 import { CustomerSmartSearchBar } from './components/CustomerSmartSearchBar';
+import {
+  parseSharedTargetFromSearch,
+  persistPendingSharedTarget,
+  readPersistedSharedTarget,
+  type SharedTarget,
+} from './utils/shareLinks';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
@@ -526,6 +535,22 @@ export default function App() {
       return null;
     }
   });
+  const [pendingSharedTarget, setPendingSharedTarget] = useState<SharedTarget | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const fromUrl = parseSharedTargetFromSearch(window.location.search);
+    if (fromUrl) {
+      persistPendingSharedTarget(fromUrl);
+      return fromUrl;
+    }
+    return readPersistedSharedTarget();
+  });
+  const pendingSharedTargetRef = useRef<SharedTarget | null>(pendingSharedTarget);
+  pendingSharedTargetRef.current = pendingSharedTarget;
+  const [sharedShopRecord, setSharedShopRecord] = useState<Shop | null>(null);
+  const [sharedShopStatus, setSharedShopStatus] = useState<
+    'idle' | 'loading' | 'loaded' | 'pending-kyc' | 'not-found' | 'error'
+  >('idle');
+  const [sharedInitialProduct, setSharedInitialProduct] = useState<MaterialItem | null>(null);
   const [adminServerVerified, setAdminServerVerified] = useState<boolean | null>(null);
   const [adminSyncErrorMap, setAdminSyncErrorMap] = useState<Record<string, string | null>>({});
   const adminSyncErrors = useMemo(
@@ -1049,7 +1074,20 @@ export default function App() {
             screenAfterProfileFetch === 'distributor-register';
 
           if (!skipRoleAndScreenRouting) {
-            if (
+            if (pendingSharedTargetRef.current?.shopId) {
+              setRole(
+                user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() && user.emailVerified
+                  ? 'admin'
+                  : profile.role === 'retailer'
+                    ? 'retailer'
+                    : profile.role === 'distributor'
+                      ? 'distributor'
+                      : 'customer'
+              );
+              setSelectedShopId(pendingSharedTargetRef.current.shopId);
+              setDirectoryBrowseMode(true);
+              setScreen('shop-details');
+            } else if (
               user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
               user.emailVerified
             ) {
@@ -2224,6 +2262,91 @@ export default function App() {
     }
   }, [authReady, authUser]);
 
+  // Resolve shared shop/product deep link (?shopId=...&productId=...) once user is signed in
+  useEffect(() => {
+    if (!authReady || !authUser || !pendingSharedTarget?.shopId) return;
+    let cancelled = false;
+    const target = pendingSharedTarget;
+
+    setSelectedShopId(target.shopId);
+    setDirectoryBrowseMode(true);
+    setScreen('shop-details');
+    setSharedShopStatus('loading');
+
+    const cleanSharedUrlParams = () => {
+      try {
+        const u = new URL(window.location.href);
+        ['shopId', 'shop', 'productId', 'product', 'materialId'].forEach((k) =>
+          u.searchParams.delete(k)
+        );
+        window.history.replaceState({}, '', u.pathname + u.search + u.hash);
+      } catch {
+        // Ignore history restrictions
+      }
+    };
+
+    void (async () => {
+      try {
+        const existingShop =
+          shops.find((s) => s.id === target.shopId) ??
+          directoryShops.find((s) => s.id === target.shopId) ??
+          null;
+
+        const fetchedRes = existingShop
+          ? { shop: existingShop, accessDenied: false }
+          : await getShopById(target.shopId);
+        if (cancelled) return;
+
+        if (fetchedRes.accessDenied) {
+          setSharedShopRecord(null);
+          setSharedShopStatus('pending-kyc');
+          showToast(
+            isHi
+              ? 'यह दुकान अभी Admin KYC सत्यापन के अधीन है, स्वीकृति के बाद दिखाई देगी।'
+              : 'This shop is pending Admin KYC verification before it can be viewed.'
+          );
+        } else if (!fetchedRes.shop) {
+          setSharedShopRecord(null);
+          setSharedShopStatus('not-found');
+        } else {
+          const liveMats = liveMaterialsByShopRef.current[fetchedRes.shop.id];
+          const hydratedShop =
+            liveMats !== undefined ? { ...fetchedRes.shop, materials: liveMats } : fetchedRes.shop;
+          setSharedShopRecord(hydratedShop);
+          setSharedShopStatus('loaded');
+
+          if (target.productId) {
+            const existingMat = hydratedShop.materials.find((m) => m.id === target.productId);
+            if (existingMat) {
+              setSharedInitialProduct(existingMat);
+            } else {
+              const directMat = await getShopMaterialById(target.shopId, target.productId).catch(
+                () => null
+              );
+              if (!cancelled && directMat) {
+                setSharedInitialProduct(directMat);
+              }
+            }
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setSharedShopStatus('error');
+        }
+      } finally {
+        if (!cancelled) {
+          persistPendingSharedTarget(null);
+          setPendingSharedTarget(null);
+          cleanSharedUrlParams();
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authUser, pendingSharedTarget]);
+
   const navigate = (next: AppScreen) => {
     if (next !== 'add-material') {
       setEditingMaterial(null);
@@ -2477,7 +2600,11 @@ export default function App() {
       });
       setRole(selectedRole);
       setHistory([]);
-      if (selectedRole === 'distributor') {
+      if (pendingSharedTargetRef.current?.shopId) {
+        setSelectedShopId(pendingSharedTargetRef.current.shopId);
+        setDirectoryBrowseMode(true);
+        setScreen('shop-details');
+      } else if (selectedRole === 'distributor') {
         if (ownedDist || existing?.distributorId) {
           setScreen('distributor-dashboard');
         } else {
@@ -2536,6 +2663,9 @@ export default function App() {
     setCart([]);
     setActiveOrderId('');
     setSelectedShopId('');
+    setSharedShopRecord(null);
+    setSharedShopStatus('idle');
+    setSharedInitialProduct(null);
     setShopsLoading(false);
     setShopsError(null);
     setHistory([]);
@@ -2816,6 +2946,9 @@ export default function App() {
     setDistrictShops((prev) =>
       prev.map((s) => (s.id === shopId ? { ...s, materials: merged } : s))
     );
+    setSharedShopRecord((prev) =>
+      prev && prev.id === shopId ? { ...prev, materials: merged } : prev
+    );
     syncCartWithLiveMaterials(shopId, merged);
   }, []);
 
@@ -3001,25 +3134,38 @@ export default function App() {
     return Array.from(merged.values());
   }, [districtShops, shops, liveMaterialShopIds]);
 
-  const selectedShopRaw =
-    shops.find((s) => s.id === selectedShopId) ??
-    directoryShops.find((s) => s.id === selectedShopId) ??
-    nearbyCustomerShops[0] ??
-    (role === 'retailer' ? myRetailerShop : undefined);
+  const selectedShopRaw = useMemo(() => {
+    if (selectedShopId) {
+      return (
+        shops.find((s) => s.id === selectedShopId) ??
+        directoryShops.find((s) => s.id === selectedShopId) ??
+        (sharedShopRecord && sharedShopRecord.id === selectedShopId
+          ? sharedShopRecord
+          : undefined)
+      );
+    }
+    return (
+      nearbyCustomerShops[0] ??
+      (role === 'retailer' ? myRetailerShop : undefined)
+    );
+  }, [shops, directoryShops, sharedShopRecord, selectedShopId, nearbyCustomerShops, role, myRetailerShop]);
 
   const selectedShop: Shop | undefined = useMemo(() => {
     if (!selectedShopRaw) return undefined;
+    const liveMats = liveMaterialsByShopRef.current[selectedShopRaw.id];
+    const resolvedShop =
+      liveMats !== undefined ? { ...selectedShopRaw, materials: liveMats } : selectedShopRaw;
     const validPair =
       isValidLatLng(customerProfile.lat, customerProfile.lng) &&
-      isValidLatLng(selectedShopRaw.lat, selectedShopRaw.lng);
-    const metric = roadMetricsByShop[selectedShopRaw.id];
+      isValidLatLng(resolvedShop.lat, resolvedShop.lng);
+    const metric = roadMetricsByShop[resolvedShop.id];
     const straightKm = validPair
       ? Math.round(
           calculateDistanceKm(
             customerProfile.lat,
             customerProfile.lng,
-            selectedShopRaw.lat,
-            selectedShopRaw.lng
+            resolvedShop.lat,
+            resolvedShop.lng
           ) * 100
         ) / 100
       : undefined;
@@ -3028,7 +3174,7 @@ export default function App() {
         ? metric.roadDistanceKm
         : null;
     return {
-      ...selectedShopRaw,
+      ...resolvedShop,
       distanceKm: straightKm ?? roadKm ?? 999,
       roadDistanceKm: roadKm,
       straightLineKm: straightKm ?? metric?.straightLineKm ?? undefined,
@@ -3046,6 +3192,7 @@ export default function App() {
     };
   }, [
     selectedShopRaw,
+    liveMaterialShopIds,
     roadMetricsByShop,
     roadDistanceLoading,
     customerProfile.lat,
@@ -3542,7 +3689,7 @@ export default function App() {
     const quoteTaxSplit = splitGstByTaxType(quote.gstAmount, localPricing.taxType);
     const newId =
       (stableOrderId && stableOrderId.trim()) ||
-      `OPG${Math.floor(100000 + Math.random() * 899999)}`;
+      generateUniqueOrderId();
 
     const newOrder: Order = {
       id: newId,
@@ -3554,7 +3701,7 @@ export default function App() {
       shopRating: selectedShop.rating,
       customerName: customerProfile.fullName || authUser.displayName || 'Customer',
       customerPhone: customerProfile.mobile || authUser.phoneNumber || '',
-      projectName,
+      projectName: projectName.trim() || t('cart.directSiteDelivery') || 'Direct Site Delivery',
       deliveryAddress,
       customerLat: customerProfile.lat,
       customerLng: customerProfile.lng,
@@ -3593,7 +3740,7 @@ export default function App() {
       ],
     };
 
-    await createOrderAndNotifyRetailer(newOrder);
+    const resolvedOrderId = (await createOrderAndNotifyRetailer(newOrder)) || newId;
     setCart([]);
 
     if (paymentMethod === 'stripe') {
@@ -3605,7 +3752,7 @@ export default function App() {
           headers,
           timeoutMs: 15000,
           body: JSON.stringify({
-            orderId: newId,
+            orderId: resolvedOrderId,
             shopName: selectedShop.name,
             customerEmail: customerProfile.email || authUser.email || undefined,
             items: localPricing.lineItems.map((i) => ({
@@ -3630,8 +3777,8 @@ export default function App() {
       id: `tx-${Date.now()}`,
       ownerUid: authUser.uid,
       role: 'customer',
-      orderId: newId,
-      title: t('wallet.orderPlacedCod', { id: newId }),
+      orderId: resolvedOrderId,
+      title: t('wallet.orderPlacedCod', { id: resolvedOrderId }),
       date: new Date().toLocaleDateString('en-IN', {
         day: '2-digit',
         month: 'short',
@@ -3642,8 +3789,8 @@ export default function App() {
       category: 'order',
     }).catch(() => undefined);
 
-    setActiveOrderId(newId);
-    showToast(t('cart.orderSentToast', { id: newId, shop: selectedShop.name }));
+    setActiveOrderId(resolvedOrderId);
+    showToast(t('cart.orderSentToast', { id: resolvedOrderId, shop: selectedShop.name }));
     navigate('track-order');
   };
 
@@ -3992,6 +4139,7 @@ export default function App() {
           currentAuthVerified={Boolean(
             authUser?.emailVerified || (authUser?.phoneNumber && authUser.phoneNumber.length >= 10)
           )}
+          hasPendingSharedLink={Boolean(pendingSharedTarget?.shopId)}
           connectionIssue={activeConnectionIssue}
           connectionChecking={firebaseConn.status === 'checking'}
           onRetryConnection={() => void handleRetryConnection()}
@@ -4138,7 +4286,13 @@ export default function App() {
                 setCustomerProfile({ ...updated, address: cleanAddr, photoUrl: finalPhotoUrl });
                 setRole('customer');
                 setHistory([]);
-                setScreen('nearby-shops');
+                if (pendingSharedTargetRef.current?.shopId) {
+                  setSelectedShopId(pendingSharedTargetRef.current.shopId);
+                  setDirectoryBrowseMode(true);
+                  setScreen('shop-details');
+                } else {
+                  setScreen('nearby-shops');
+                }
                 showToast(
                   t('reg.cust.savedToast', {
                     place: updated.city || updated.district || updated.pincode,
@@ -5260,6 +5414,13 @@ export default function App() {
                 isOwnShop={Boolean(myRetailerShop && selectedShop.id === myRetailerShop.id && role === 'retailer')}
                 isRangeLocked={isShopRangeLocked}
                 allowDirectoryView={directoryBrowseMode}
+                initialProduct={
+                  sharedInitialProduct && sharedInitialProduct.shopId === selectedShop.id
+                    ? sharedInitialProduct
+                    : null
+                }
+                onInitialProductConsumed={() => setSharedInitialProduct(null)}
+                onNotify={showToast}
                 hasMoreMaterials={Boolean(materialPaginationMeta[selectedShop.id]?.hasMore)}
                 loadingMoreMaterials={Boolean(materialPaginationMeta[selectedShop.id]?.loadingMore)}
                 onLoadMoreMaterials={() => handleLoadMoreShopMaterials(selectedShop.id)}
@@ -5278,9 +5439,26 @@ export default function App() {
                 }
                 onBackToShops={() => navigate(directoryBrowseMode ? 'city-discovery' : 'nearby-shops')}
               />
+            ) : sharedShopStatus === 'loading' ? (
+              <div className="bg-white rounded-3xl border border-slate-200 p-8 flex flex-col items-center justify-center gap-3 text-center">
+                <Loader2 className="w-6 h-6 animate-spin text-[#2800B8]" />
+                <p className="text-sm font-semibold text-slate-700">
+                  {isHi ? 'साझा की गई दुकान लोड हो रही है...' : 'Loading shared shop...'}
+                </p>
+              </div>
             ) : (
               <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-3">
-                <p className="text-sm text-slate-600">{t('shops.selectWithin15KmFirst')}</p>
+                <p className="text-sm text-slate-600">
+                  {sharedShopStatus === 'pending-kyc'
+                    ? isHi
+                      ? 'यह दुकान अभी Admin KYC सत्यापन के अधीन है, स्वीकृति के बाद सभी को दिखाई देगी।'
+                      : 'This shop is awaiting Admin KYC approval before it can be viewed by customers.'
+                    : sharedShopStatus === 'not-found' || sharedShopStatus === 'error'
+                      ? isHi
+                        ? 'यह साझा किया गया दुकान लिंक उपलब्ध नहीं है या हटा दिया गया है।'
+                        : 'This shared shop link is unavailable or no longer exists.'
+                      : t('shops.selectWithin15KmFirst')}
+                </p>
                 <button
                   type="button"
                   onClick={() => navigate('nearby-shops')}

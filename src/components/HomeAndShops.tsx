@@ -61,6 +61,7 @@ import {
   RoadDistanceResult,
   validateCustomerAddressFields,
 } from '../utils/geoAndPricing';
+import { buildShopSharePayload, shareLinkWithFallback } from '../utils/shareLinks';
 import { parseStructuredIndianAddress } from '../utils/indianAddress';
 import {
   AppScreen,
@@ -3505,6 +3506,9 @@ interface ShopDetailsViewProps {
   isOwnShop?: boolean;
   isRangeLocked?: boolean;
   allowDirectoryView?: boolean;
+  initialProduct?: MaterialItem | null;
+  onInitialProductConsumed?: () => void;
+  onNotify?: (msg: string) => void;
   hasMoreMaterials?: boolean;
   loadingMoreMaterials?: boolean;
   onLoadMoreMaterials?: () => Promise<void> | void;
@@ -3526,6 +3530,9 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
   isOwnShop = false,
   isRangeLocked = false,
   allowDirectoryView = false,
+  initialProduct = null,
+  onInitialProductConsumed,
+  onNotify,
   hasMoreMaterials = false,
   loadingMoreMaterials = false,
   onLoadMoreMaterials,
@@ -3536,7 +3543,8 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
   onDeleteMaterial,
   onBackToShops,
 }) => {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const isHi = language === 'hi';
   const [activeTab, setActiveTab] = useState<'products' | 'reviews' | 'about' | 'orders'>('products');
   const [categoryFilter, setCategoryFilter] = useState<'All' | MaterialCategory>('All');
   const [selectedPost, setSelectedPost] = useState<MaterialItem | null>(null);
@@ -3579,6 +3587,12 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
     }
   }, [shop.id]);
 
+  useEffect(() => {
+    if (!initialProduct) return;
+    setSelectedPost(initialProduct);
+    onInitialProductConsumed?.();
+  }, [initialProduct, onInitialProductConsumed]);
+
   const toggleFollow = () => {
     setIsFollowing((prev) => {
       const next = !prev;
@@ -3597,57 +3611,37 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
   };
 
   const handleShareShop = async () => {
-    const shareText = `${shop.name} — ${shop.shopType || 'Shop'} (${shop.address}) · ${shop.contact}`;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.share) {
-        await navigator.share({
-          title: shop.name,
-          text: shareText,
-          url: window.location.href,
-        });
-      } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareText);
+    const payload = buildShopSharePayload({ shop });
+    const result = await shareLinkWithFallback(payload);
+    if (result === 'shared' || result === 'copied') {
+      setSharedNotice(true);
+      setTimeout(() => setSharedNotice(false), 2400);
+      if (result === 'copied') {
+        onNotify?.(
+          isHi
+            ? 'दुकान का लिंक कॉपी हो गया! अब दोस्तों को भेज सकते हैं।'
+            : 'Shop link copied! You can send it to friends now.'
+        );
       }
-    } catch {
-      // User dismissed share sheet or clipboard unavailable
+    } else if (result === 'failed') {
+      onNotify?.(
+        isHi
+          ? 'लिंक कॉपी नहीं हो सका, कृपया ब्राउज़र से शेयर करें।'
+          : 'Could not copy link automatically.'
+      );
     }
-    setSharedNotice(true);
-    setTimeout(() => setSharedNotice(false), 2400);
   };
 
   const isDirectoryOutside15Km = isRangeLocked && !isOwnShop && allowDirectoryView;
 
-  if (isRangeLocked && !isOwnShop && !allowDirectoryView) {
-    return (
-      <div className="max-w-lg mx-auto bg-white rounded-3xl border border-rose-200 p-7 text-center space-y-4 shadow-sm">
-        <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
-          <MapPin className="w-7 h-7" />
-        </div>
-        <h2 className="font-display font-extrabold text-lg text-slate-900">
-          {t('shopDetails.rangeLockedBanner')}
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-600">
-          {typeof (shop.straightLineKm ?? shop.distanceKm) === 'number'
-            ? `${shop.straightLineKm ?? shop.distanceKm} ${t('common.km')}`
-            : t('shops.routeUnavailable')}
-        </p>
-        {onBackToShops && (
-          <button
-            type="button"
-            onClick={onBackToShops}
-            className="px-6 min-h-[44px] rounded-2xl bg-[#4A14D4] text-white font-bold text-sm cursor-pointer"
-          >
-            {t('shopDetails.changeLocationBtn')}
-          </button>
-        )}
-      </div>
-    );
-  }
-
   const safeMaterials = Array.isArray(shop.materials) ? shop.materials : [];
   const liveSelectedPost = useMemo(
-    () => (selectedPost ? safeMaterials.find((m) => m.id === selectedPost.id) ?? null : null),
-    [selectedPost, safeMaterials]
+    () =>
+      selectedPost
+        ? safeMaterials.find((m) => m.id === selectedPost.id) ??
+          (initialProduct && initialProduct.id === selectedPost.id ? initialProduct : null)
+        : null,
+    [selectedPost, safeMaterials, initialProduct]
   );
 
   useEffect(() => {
@@ -3731,6 +3725,33 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
   const bannerTagline =
     (shop.bio && shop.bio.split(/[.\n]/)[0]?.trim().slice(0, 42)) ||
     'Build Stronger... Live Better...';
+
+  if (isRangeLocked && !isOwnShop && !allowDirectoryView) {
+    return (
+      <div className="max-w-lg mx-auto bg-white rounded-3xl border border-rose-200 p-7 text-center space-y-4 shadow-sm">
+        <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+          <MapPin className="w-7 h-7" />
+        </div>
+        <h2 className="font-display font-extrabold text-lg text-slate-900">
+          {t('shopDetails.rangeLockedBanner')}
+        </h2>
+        <p className="text-xs sm:text-sm text-slate-600">
+          {typeof (shop.straightLineKm ?? shop.distanceKm) === 'number'
+            ? `${shop.straightLineKm ?? shop.distanceKm} ${t('common.km')}`
+            : t('shops.routeUnavailable')}
+        </p>
+        {onBackToShops && (
+          <button
+            type="button"
+            onClick={onBackToShops}
+            className="px-6 min-h-[44px] rounded-2xl bg-[#4A14D4] text-white font-bold text-sm cursor-pointer"
+          >
+            {t('shopDetails.changeLocationBtn')}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl mx-auto space-y-3.5 pb-24 md:pb-8">
@@ -3853,11 +3874,22 @@ export const ShopDetailsView: React.FC<ShopDetailsViewProps> = ({
             </div>
 
             <div className="pt-2.5 flex-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="font-display font-extrabold text-base sm:text-xl text-slate-900 leading-snug truncate">
-                  {shop.name}
-                </h2>
-                {shop.verified && <BadgeCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#1D9BF0] shrink-0" />}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h2 className="font-display font-extrabold text-base sm:text-xl text-slate-900 leading-snug truncate">
+                    {shop.name}
+                  </h2>
+                  {shop.verified && <BadgeCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#1D9BF0] shrink-0" />}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleShareShop()}
+                  aria-label={isHi ? 'दुकान का लिंक शेयर करें' : 'Share shop link'}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[#4A14D4] text-[11px] font-bold cursor-pointer transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{sharedNotice ? (isHi ? 'कॉपी हुआ!' : 'Copied!') : isHi ? 'शेयर' : 'Share'}</span>
+                </button>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">
                 {shop.shopType ? `Your Trusted ${shop.shopType} Partner` : 'Your Trusted Local Store'}
