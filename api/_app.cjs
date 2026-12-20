@@ -147405,7 +147405,9 @@ var firebase_applet_config_default = {
 };
 
 // server/apiApp.ts
-import_dotenv.default.config({ quiet: true });
+if (process.env.VERCEL !== "1") {
+  import_dotenv.default.config({ quiet: true });
+}
 function sanitizeApiPathForLog(rawUrl) {
   try {
     const parsed = new URL(String(rawUrl || "/api"), "http://localhost");
@@ -147615,25 +147617,41 @@ function removeServerInvalidTokens(tokensToRemove) {
   if (changed) persistFcmRegistry();
 }
 var recentPushDispatchCache = /* @__PURE__ */ new Map();
-var pushRateLimitBySenderUid = /* @__PURE__ */ new Map();
-function checkPushSenderRateLimit(uid) {
-  const now = Date.now();
-  const windowMs = 6e4;
-  const maxPerWindow = 25;
-  const current = pushRateLimitBySenderUid.get(uid);
-  if (!current || now - current.windowStartMs > windowMs) {
-    pushRateLimitBySenderUid.set(uid, { count: 1, windowStartMs: now });
-    if (pushRateLimitBySenderUid.size > 500) {
-      for (const [k, v] of pushRateLimitBySenderUid.entries()) {
-        if (now - v.windowStartMs > windowMs) pushRateLimitBySenderUid.delete(k);
+function createBoundedRateLimiter(maxPerWindow, windowMs = 6e4, maxKeys = 1e3) {
+  const buckets = /* @__PURE__ */ new Map();
+  return (key) => {
+    const now = Date.now();
+    const current = buckets.get(key);
+    if (!current || now - current.windowStartMs > windowMs) {
+      buckets.set(key, { count: 1, windowStartMs: now });
+      if (buckets.size > maxKeys) {
+        for (const [k, v] of buckets.entries()) {
+          if (now - v.windowStartMs > windowMs) buckets.delete(k);
+        }
       }
+      return true;
     }
+    if (current.count >= maxPerWindow) {
+      return false;
+    }
+    current.count += 1;
     return true;
-  }
-  if (current.count >= maxPerWindow) {
+  };
+}
+var checkPushSenderRateLimit = createBoundedRateLimiter(25, 6e4, 500);
+var checkAiEndpointRateLimit = createBoundedRateLimiter(20, 6e4, 1e3);
+var checkPaymentEndpointRateLimit = createBoundedRateLimiter(10, 6e4, 1e3);
+var checkAdminActionRateLimit = createBoundedRateLimiter(15, 6e4, 200);
+function enforceRateLimit(limiter, req, res, scope) {
+  const key = `${scope}:${req.uid || req.ip || "anon"}`;
+  if (!limiter(key)) {
+    res.setHeader("Retry-After", "60");
+    res.status(429).json({
+      error: "Too many requests. Please wait a minute and try again.",
+      code: "RATE_LIMITED"
+    });
     return false;
   }
-  current.count += 1;
   return true;
 }
 function unregisterServerFcmDevice(params) {
@@ -147801,7 +147819,7 @@ function getGeminiClient() {
       apiKey: geminiApiKey,
       httpOptions: {
         headers: {
-          "User-Agent": "aistudio-build"
+          "User-Agent": "OPM-MART-Marketplace/1.0"
         }
       }
     });
@@ -149016,6 +149034,7 @@ function createApiApp() {
     orderId: external_exports.string().regex(/^[a-zA-Z0-9_\-]+$/).max(128).optional()
   });
   app.post("/api/admin/notifications/test-push", requireFirebaseAuth, requireAdminAuth, asyncHandler(async (req, res) => {
+    if (!enforceRateLimit(checkAdminActionRateLimit, req, res, "admin-test-push")) return;
     const parsed = AdminTestPushSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid test notification request", details: parsed.error.flatten() });
@@ -149472,7 +149491,10 @@ ${linkContext.summaryText}
       });
     }
   }
-  const wrappedAiVisionRoute = asyncHandler(handleAiProductVisionRoute);
+  const wrappedAiVisionRoute = asyncHandler(async (req, res) => {
+    if (!enforceRateLimit(checkAiEndpointRateLimit, req, res, "ai-vision")) return;
+    await handleAiProductVisionRoute(req, res);
+  });
   app.post("/api/ai/scan-product", requireFirebaseAuth, wrappedAiVisionRoute);
   app.post("/api/ai/analyze-product-link", requireFirebaseAuth, wrappedAiVisionRoute);
   app.post("/api/ai/analyze-product-photoshoot", requireFirebaseAuth, wrappedAiVisionRoute);
@@ -149489,6 +149511,7 @@ ${linkContext.summaryText}
     webpQuality: external_exports.number().min(60).max(95).optional().default(86)
   });
   app.post("/api/ai/remove-background-enhance", requireFirebaseAuth, asyncHandler(async (req, res) => {
+    if (!enforceRateLimit(checkAiEndpointRateLimit, req, res, "ai-bg-enhance")) return;
     const parsed = RemoveBgEnhanceSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -149502,7 +149525,14 @@ ${linkContext.summaryText}
       res.json(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Background removal failed";
-      console.error("[ai/remove-background-enhance] error:", msg);
+      console.error("[ai/remove-background-enhance] error:", redactSensitiveText(msg));
+      if (msg.includes("Cannot find package 'sharp'") || msg.includes("Cannot find module 'sharp'") || msg.toLowerCase().includes("sharp image processor is unavailable")) {
+        res.status(503).json({
+          error: "Server-side background enhancement is unavailable in this runtime. Your original photo is kept intact.",
+          code: "IMAGE_PROCESSOR_UNAVAILABLE"
+        });
+        return;
+      }
       if (msg.includes("size") || msg.includes("empty") || msg.includes("invalid")) {
         res.status(400).json({ error: msg });
         return;
@@ -151284,13 +151314,25 @@ ${linkContext.summaryText}
       res.status(400).json({ error: "Order total mismatch during server verification." });
       return;
     }
+    if (!enforceRateLimit(checkPaymentEndpointRateLimit, req, res, "stripe-checkout")) return;
     const rawOrigin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
     const validatedOrigin = rawOrigin && isAllowedCorsOrigin(rawOrigin, req) ? rawOrigin : "";
     const forwardedHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
     const forwardedProto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim().toLowerCase();
     const derivedHostUrl = forwardedHost && (forwardedProto === "https" || forwardedProto === "http") ? `${forwardedProto}://${forwardedHost}` : "";
+    const vercelHost = String(
+      process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || ""
+    ).trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+    const vercelAppUrl = vercelHost ? `https://${vercelHost}` : "";
     const configuredAppUrl = process.env.APP_URL && !/^MY_/i.test(process.env.APP_URL.trim()) ? process.env.APP_URL.trim().replace(/\/+$/, "") : "";
-    const baseUrl = validatedOrigin || configuredAppUrl || derivedHostUrl || (process.env.NODE_ENV === "production" ? "https://opg-mart.amplify.app" : "http://localhost:3000");
+    const baseUrl = validatedOrigin || configuredAppUrl || vercelAppUrl || derivedHostUrl;
+    if (!baseUrl) {
+      res.status(400).json({
+        error: "Unable to determine checkout return URL. Please set APP_URL in server environment variables.",
+        code: "MISSING_APP_URL"
+      });
+      return;
+    }
     try {
       const lineItems = payload.items.map((item) => ({
         price_data: {

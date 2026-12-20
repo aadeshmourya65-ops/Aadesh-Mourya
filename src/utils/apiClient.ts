@@ -159,7 +159,7 @@ export function extractNonJsonErrorMessage(
   if (lower.startsWith('<!doctype') || lower.startsWith('<html') || /<[a-z][\s\S]*>/i.test(trimmed)) {
     return status >= 400
       ? `Server returned an unexpected HTML error (${status})${endpointSuffix}. Please reload and try again.`
-      : `Backend API returned HTML instead of JSON${endpointSuffix}. Ensure the Express API server is running (not a static SPA fallback) or configure VITE_API_BASE_URL.`;
+      : `Backend API returned HTML instead of JSON${endpointSuffix}. Ensure Vercel Serverless Functions (api/index.ts) are deployed or configure VITE_API_BASE_URL.`;
   }
 
   if (trimmed.length > 0 && trimmed.length <= 180) {

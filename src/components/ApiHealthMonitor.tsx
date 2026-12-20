@@ -166,8 +166,8 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
             lastSuccessfulCheck: getLastClientSuccess('backend-health'),
             requiredAction:
               res.status === 404
-                ? 'Switch AWS Amplify platform to WEB_COMPUTE with amplify.yml or set VITE_API_BASE_URL.'
-                : 'Inspect backend runtime logs and SDK errors.',
+                ? 'Verify vercel.json rewrites and api/index.ts deployment on Vercel, or set VITE_API_BASE_URL.'
+                : 'Inspect Vercel Serverless Function logs and SDK errors.',
           });
         }
       } catch (err) {
@@ -182,7 +182,7 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
           errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/health',
           lastSuccessfulCheck: getLastClientSuccess('backend-health'),
           requiredAction:
-            'Ensure AWS Amplify runs WEB_COMPUTE with node scripts/build-amplify.mjs, or set VITE_API_BASE_URL.',
+            'Verify Vercel Serverless Functions (api/index.ts & vercel.json) are deployed, or set VITE_API_BASE_URL.',
         });
       }
     }
@@ -210,7 +210,7 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
             lastSuccessfulCheck: saveClientSuccess('backend-fcm-config', nowIso),
             requiredAction: data.vapidConfigured
               ? 'None — public push config endpoint is live.'
-              : 'Set VITE_FIREBASE_VAPID_KEY in Amplify / server environment variables.',
+              : 'Set VITE_FIREBASE_VAPID_KEY in Vercel project environment variables.',
           });
         } else {
           results.push({
@@ -237,7 +237,7 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
           httpStatus: null,
           errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/fcm/public-config',
           lastSuccessfulCheck: getLastClientSuccess('backend-fcm-config'),
-          requiredAction: 'Deploy AWS Amplify WEB_COMPUTE backend or configure VITE_API_BASE_URL.',
+          requiredAction: 'Deploy Vercel Serverless Function (api/index.ts) or configure VITE_API_BASE_URL.',
         });
       }
     }
@@ -292,7 +292,7 @@ export const ApiHealthMonitor: React.FC<ApiHealthMonitorProps> = ({
           httpStatus: null,
           errorDetails: err instanceof Error ? err.message : 'Unable to reach /api/admin/verify',
           lastSuccessfulCheck: getLastClientSuccess('backend-admin-verify'),
-          requiredAction: 'Deploy AWS Amplify WEB_COMPUTE backend or configure VITE_API_BASE_URL.',
+          requiredAction: 'Deploy Vercel Serverless Function (api/index.ts) or configure VITE_API_BASE_URL.',
         });
       }
     }

@@ -49,7 +49,9 @@ import { lookupProductByBarcode } from './barcodeLookupService.ts';
 import { runLiveApiHealthChecks } from './apiHealthService.ts';
 import bundledFirebaseConfig from '../firebase-applet-config.json';
 
-dotenv.config({ quiet: true });
+if (process.env.VERCEL !== '1') {
+  dotenv.config({ quiet: true });
+}
 
 function sanitizeApiPathForLog(rawUrl: unknown): string {
   try {
@@ -337,26 +339,48 @@ function removeServerInvalidTokens(tokensToRemove: string[]) {
 }
 
 const recentPushDispatchCache = new Map<string, number>();
-const pushRateLimitBySenderUid = new Map<string, { count: number; windowStartMs: number }>();
-
-function checkPushSenderRateLimit(uid: string): boolean {
-  const now = Date.now();
-  const windowMs = 60_000;
-  const maxPerWindow = 25;
-  const current = pushRateLimitBySenderUid.get(uid);
-  if (!current || now - current.windowStartMs > windowMs) {
-    pushRateLimitBySenderUid.set(uid, { count: 1, windowStartMs: now });
-    if (pushRateLimitBySenderUid.size > 500) {
-      for (const [k, v] of pushRateLimitBySenderUid.entries()) {
-        if (now - v.windowStartMs > windowMs) pushRateLimitBySenderUid.delete(k);
+function createBoundedRateLimiter(maxPerWindow: number, windowMs = 60_000, maxKeys = 1000) {
+  const buckets = new Map<string, { count: number; windowStartMs: number }>();
+  return (key: string): boolean => {
+    const now = Date.now();
+    const current = buckets.get(key);
+    if (!current || now - current.windowStartMs > windowMs) {
+      buckets.set(key, { count: 1, windowStartMs: now });
+      if (buckets.size > maxKeys) {
+        for (const [k, v] of buckets.entries()) {
+          if (now - v.windowStartMs > windowMs) buckets.delete(k);
+        }
       }
+      return true;
     }
+    if (current.count >= maxPerWindow) {
+      return false;
+    }
+    current.count += 1;
     return true;
-  }
-  if (current.count >= maxPerWindow) {
+  };
+}
+
+const checkPushSenderRateLimit = createBoundedRateLimiter(25, 60_000, 500);
+const checkAiEndpointRateLimit = createBoundedRateLimiter(20, 60_000, 1000);
+const checkPaymentEndpointRateLimit = createBoundedRateLimiter(10, 60_000, 1000);
+const checkAdminActionRateLimit = createBoundedRateLimiter(15, 60_000, 200);
+
+function enforceRateLimit(
+  limiter: (key: string) => boolean,
+  req: AuthedRequest,
+  res: express.Response,
+  scope: string
+): boolean {
+  const key = `${scope}:${req.uid || req.ip || 'anon'}`;
+  if (!limiter(key)) {
+    res.setHeader('Retry-After', '60');
+    res.status(429).json({
+      error: 'Too many requests. Please wait a minute and try again.',
+      code: 'RATE_LIMITED',
+    });
     return false;
   }
-  current.count += 1;
   return true;
 }
 
@@ -567,7 +591,7 @@ function getGeminiClient(): GoogleGenAI | null {
       apiKey: geminiApiKey,
       httpOptions: {
         headers: {
-          'User-Agent': 'aistudio-build',
+          'User-Agent': 'OPM-MART-Marketplace/1.0',
         },
       },
     });
@@ -2164,6 +2188,7 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/admin/notifications/test-push', requireFirebaseAuth, requireAdminAuth, asyncHandler<AuthedRequest>(async (req, res) => {
+    if (!enforceRateLimit(checkAdminActionRateLimit, req, res, 'admin-test-push')) return;
     const parsed = AdminTestPushSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid test notification request', details: parsed.error.flatten() });
@@ -2671,7 +2696,10 @@ export function createApiApp(): express.Express {
   }
 
   // Server-side Gemini AI Vision + Company Link Product Listing Engine
-  const wrappedAiVisionRoute = asyncHandler<AuthedRequest>(handleAiProductVisionRoute);
+  const wrappedAiVisionRoute = asyncHandler<AuthedRequest>(async (req, res) => {
+    if (!enforceRateLimit(checkAiEndpointRateLimit, req, res, 'ai-vision')) return;
+    await handleAiProductVisionRoute(req, res);
+  });
   app.post('/api/ai/scan-product', requireFirebaseAuth, wrappedAiVisionRoute);
   app.post('/api/ai/analyze-product-link', requireFirebaseAuth, wrappedAiVisionRoute);
   app.post('/api/ai/analyze-product-photoshoot', requireFirebaseAuth, wrappedAiVisionRoute);
@@ -2691,6 +2719,7 @@ export function createApiApp(): express.Express {
 
   // Server-side Real Pixel Background Removal + Pure #FFFFFF Studio + HD Sharp WebP Enhancement
   app.post('/api/ai/remove-background-enhance', requireFirebaseAuth, asyncHandler<AuthedRequest>(async (req, res) => {
+    if (!enforceRateLimit(checkAiEndpointRateLimit, req, res, 'ai-bg-enhance')) return;
     const parsed = RemoveBgEnhanceSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -2705,7 +2734,18 @@ export function createApiApp(): express.Express {
       res.json(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Background removal failed';
-      console.error('[ai/remove-background-enhance] error:', msg);
+      console.error('[ai/remove-background-enhance] error:', redactSensitiveText(msg));
+      if (
+        msg.includes("Cannot find package 'sharp'") ||
+        msg.includes("Cannot find module 'sharp'") ||
+        msg.toLowerCase().includes('sharp image processor is unavailable')
+      ) {
+        res.status(503).json({
+          error: 'Server-side background enhancement is unavailable in this runtime. Your original photo is kept intact.',
+          code: 'IMAGE_PROCESSOR_UNAVAILABLE',
+        });
+        return;
+      }
       if (msg.includes('size') || msg.includes('empty') || msg.includes('invalid')) {
         res.status(400).json({ error: msg });
         return;
@@ -5120,6 +5160,7 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    if (!enforceRateLimit(checkPaymentEndpointRateLimit, req, res, 'stripe-checkout')) return;
     const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
     const validatedOrigin =
       rawOrigin && isAllowedCorsOrigin(rawOrigin, req) ? rawOrigin : '';
@@ -5134,15 +5175,26 @@ export function createApiApp(): express.Express {
       forwardedHost && (forwardedProto === 'https' || forwardedProto === 'http')
         ? `${forwardedProto}://${forwardedHost}`
         : '';
+    const vercelHost = String(
+      process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || ''
+    )
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/+$/, '');
+    const vercelAppUrl = vercelHost ? `https://${vercelHost}` : '';
     const configuredAppUrl =
       process.env.APP_URL && !/^MY_/i.test(process.env.APP_URL.trim())
         ? process.env.APP_URL.trim().replace(/\/+$/, '')
         : '';
     const baseUrl =
-      validatedOrigin ||
-      configuredAppUrl ||
-      derivedHostUrl ||
-      (process.env.NODE_ENV === 'production' ? 'https://opg-mart.amplify.app' : 'http://localhost:3000');
+      validatedOrigin || configuredAppUrl || vercelAppUrl || derivedHostUrl;
+    if (!baseUrl) {
+      res.status(400).json({
+        error: 'Unable to determine checkout return URL. Please set APP_URL in server environment variables.',
+        code: 'MISSING_APP_URL',
+      });
+      return;
+    }
 
     try {
       const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = payload.items.map((item) => ({
