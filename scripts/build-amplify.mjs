@@ -95,8 +95,25 @@ app.use((req, res) => {
 
 const port = Number(process.env.PORT) || 3000;
 const server = http.createServer(app);
+// Match CloudFront/ALB 60s idle timeout to prevent intermittent 502 resets in 24x7 production
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+
+function shutdown(signal) {
+  console.log('OPM MART Amplify compute server shutting down on ' + signal);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 8000).unref();
+}
 
 if (require.main === module) {
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('unhandledRejection', (reason) => {
+    console.error('[OPM Amplify UnhandledRejection]', reason instanceof Error ? reason.message : String(reason));
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[OPM Amplify UncaughtException]', err && err.message ? err.message : String(err));
+  });
   server.listen(port, '0.0.0.0', () => {
     console.log('OPM MART Amplify compute server listening on port ' + port);
   });
@@ -107,11 +124,19 @@ module.exports = { app, server };
 fs.writeFileSync(path.join(computeOut, 'server.js'), serverEntrySource, 'utf-8');
 
 // 5. Write official AWS Amplify deploy-manifest.json
+let expressVersion = '5.3.0';
+try {
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8'));
+  const rawVer = String(rootPkg?.dependencies?.express || '').replace(/^[~^]/, '').trim();
+  if (rawVer) expressVersion = rawVer;
+} catch {
+  // Keep default expressVersion
+}
 const deployManifest = {
   version: 1,
   framework: {
     name: 'express',
-    version: '4.21.2',
+    version: expressVersion,
   },
   routes: [
     {
@@ -190,14 +215,20 @@ server.listen(0, '127.0.0.1', async () => {
     if (spa.status !== 200 || !(spa.headers.get('content-type') || '').includes('text/html')) {
       throw new Error('SPA / expected 200 text/html, got ' + spa.status);
     }
-    const cors = await fetch(base + '/api/health', {
-      method: 'OPTIONS',
-      headers: { Origin: 'https://opg-mart.amplify.app' },
-    });
-    if (cors.status !== 204 || cors.headers.get('access-control-allow-origin') !== 'https://opg-mart.amplify.app') {
-      throw new Error('Amplify CORS preflight failed: ' + cors.status);
+    for (const origin of [
+      'https://opg-mart.amplify.app',
+      'https://amplify.app',
+      'https://main.d123456.amplifyapp.com',
+    ]) {
+      const cors = await fetch(base + '/api/health', {
+        method: 'OPTIONS',
+        headers: { Origin: origin },
+      });
+      if (cors.status !== 204 || cors.headers.get('access-control-allow-origin') !== origin) {
+        throw new Error('Amplify CORS preflight failed for ' + origin + ': ' + cors.status);
+      }
     }
-    console.log('[build-amplify] smoke test passed (health=200, fcm=200, admin=401, badApi=404 JSON, cors=amplify.app)');
+    console.log('[build-amplify] smoke test passed (health=200, fcm=200, admin=401, badApi=404 JSON, cors=amplify origins)');
     server.close(() => process.exit(0));
   } catch (err) {
     console.error('[build-amplify] smoke test failed:', err);

@@ -154,7 +154,9 @@ function isAllowedCorsOrigin(origin: string, req: express.Request): boolean {
   }
   if (
     parsed.protocol === 'https:' &&
-    (host.endsWith('.run.app') ||
+    (host === 'amplify.app' ||
+      host === 'amplifyapp.com' ||
+      host.endsWith('.run.app') ||
       host.endsWith('.vercel.app') ||
       host.endsWith('.amplifyapp.com') ||
       host.endsWith('.amplify.app'))
@@ -5118,10 +5120,29 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    const validatedOrigin =
+      rawOrigin && isAllowedCorsOrigin(rawOrigin, req) ? rawOrigin : '';
+    const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || 'https')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const derivedHostUrl =
+      forwardedHost && (forwardedProto === 'https' || forwardedProto === 'http')
+        ? `${forwardedProto}://${forwardedHost}`
+        : '';
+    const configuredAppUrl =
+      process.env.APP_URL && !/^MY_/i.test(process.env.APP_URL.trim())
+        ? process.env.APP_URL.trim().replace(/\/+$/, '')
+        : '';
     const baseUrl =
-      (typeof req.headers.origin === 'string' && req.headers.origin) ||
-      process.env.APP_URL ||
-      'http://localhost:3000';
+      validatedOrigin ||
+      configuredAppUrl ||
+      derivedHostUrl ||
+      (process.env.NODE_ENV === 'production' ? 'https://opg-mart.amplify.app' : 'http://localhost:3000');
 
     try {
       const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = payload.items.map((item) => ({

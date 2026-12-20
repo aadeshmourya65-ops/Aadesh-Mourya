@@ -147482,7 +147482,7 @@ function isAllowedCorsOrigin(origin, req) {
   if (host === "localhost" || host === "127.0.0.1") {
     return true;
   }
-  if (parsed.protocol === "https:" && (host.endsWith(".run.app") || host.endsWith(".vercel.app") || host.endsWith(".amplifyapp.com") || host.endsWith(".amplify.app"))) {
+  if (parsed.protocol === "https:" && (host === "amplify.app" || host === "amplifyapp.com" || host.endsWith(".run.app") || host.endsWith(".vercel.app") || host.endsWith(".amplifyapp.com") || host.endsWith(".amplify.app"))) {
     return true;
   }
   const firebaseProjectId = String(firebaseConfig.projectId || "").toLowerCase();
@@ -151284,7 +151284,13 @@ ${linkContext.summaryText}
       res.status(400).json({ error: "Order total mismatch during server verification." });
       return;
     }
-    const baseUrl = typeof req.headers.origin === "string" && req.headers.origin || process.env.APP_URL || "http://localhost:3000";
+    const rawOrigin = typeof req.headers.origin === "string" ? req.headers.origin.trim() : "";
+    const validatedOrigin = rawOrigin && isAllowedCorsOrigin(rawOrigin, req) ? rawOrigin : "";
+    const forwardedHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+    const forwardedProto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim().toLowerCase();
+    const derivedHostUrl = forwardedHost && (forwardedProto === "https" || forwardedProto === "http") ? `${forwardedProto}://${forwardedHost}` : "";
+    const configuredAppUrl = process.env.APP_URL && !/^MY_/i.test(process.env.APP_URL.trim()) ? process.env.APP_URL.trim().replace(/\/+$/, "") : "";
+    const baseUrl = validatedOrigin || configuredAppUrl || derivedHostUrl || (process.env.NODE_ENV === "production" ? "https://opg-mart.amplify.app" : "http://localhost:3000");
     try {
       const lineItems = payload.items.map((item) => ({
         price_data: {

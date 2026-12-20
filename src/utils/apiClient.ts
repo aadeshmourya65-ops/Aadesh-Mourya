@@ -27,7 +27,24 @@ export function getApiBaseUrl(): string {
     typeof import.meta !== 'undefined' && import.meta.env
       ? (import.meta.env as Record<string, unknown>)
       : {};
-  return sanitizeBaseUrl(viteEnv.VITE_API_BASE_URL);
+  const base = sanitizeBaseUrl(viteEnv.VITE_API_BASE_URL);
+  if (!base) return '';
+  if (typeof window !== 'undefined' && window.location) {
+    const pageHost = window.location.hostname.toLowerCase();
+    const pageIsLocal = pageHost === 'localhost' || pageHost === '127.0.0.1';
+    if (window.location.protocol === 'https:' && !pageIsLocal) {
+      try {
+        const parsed = new URL(base);
+        const baseHost = parsed.hostname.toLowerCase();
+        if (baseHost === 'localhost' || baseHost === '127.0.0.1' || baseHost === '0.0.0.0') {
+          return '';
+        }
+      } catch {
+        return '';
+      }
+    }
+  }
+  return base;
 }
 
 export function resolveApiUrl(path: string, baseUrlOverride?: string): string {
@@ -156,61 +173,93 @@ export function extractNonJsonErrorMessage(
 
 export async function fetchApiJson<T = Record<string, unknown>>(
   path: string,
-  init: RequestInit & { timeoutMs?: number } = {}
+  init: RequestInit & { timeoutMs?: number; retries?: number } = {}
 ): Promise<ApiJsonFetchResult<T>> {
-  const { timeoutMs, signal: externalSignal, ...restInit } = init;
-  const controller = new AbortController();
-  let timedOut = false;
+  const { timeoutMs, retries, signal: externalSignal, ...restInit } = init;
+  const method = String(restInit.method || 'GET').toUpperCase();
+  const isIdempotent = method === 'GET' || method === 'HEAD';
+  const maxRetries =
+    typeof retries === 'number' && Number.isFinite(retries) && retries >= 0
+      ? Math.min(2, Math.floor(retries))
+      : isIdempotent
+        ? 1
+        : 0;
+  const resolvedUrl = resolveApiUrl(path);
 
-  const onExternalAbort = () => controller.abort();
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
-  }
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    let timedOut = false;
 
-  const timer =
-    typeof timeoutMs === 'number' && timeoutMs > 0
-      ? globalThis.setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, timeoutMs)
-      : null;
-
-  try {
-    const resolvedUrl = resolveApiUrl(path);
-    const res = await fetch(resolvedUrl, {
-      cache: 'no-store',
-      ...restInit,
-      signal: controller.signal,
-    });
-    const parsed = await parseJsonResponseSafely<T>(res);
-
-    if (!parsed.isJson) {
-      throw new Error(extractNonJsonErrorMessage(res.status, parsed.rawText, resolvedUrl));
-    }
-
-    return {
-      res,
-      data: (parsed.data ?? {}) as T,
-      rawText: parsed.rawText,
-      isJson: true,
-    };
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      if (externalSignal?.aborted && !timedOut) {
-        throw err;
-      }
-      throw new Error('Network request timed out. Please check your connection and try again.');
-    }
-    throw err;
-  } finally {
-    if (timer !== null) {
-      globalThis.clearTimeout(timer);
-    }
+    const onExternalAbort = () => controller.abort();
     if (externalSignal) {
-      externalSignal.removeEventListener('abort', onExternalAbort);
+      if (externalSignal.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    const timer =
+      typeof timeoutMs === 'number' && timeoutMs > 0
+        ? globalThis.setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, timeoutMs)
+        : null;
+
+    try {
+      const res = await fetch(resolvedUrl, {
+        cache: 'no-store',
+        ...restInit,
+        signal: controller.signal,
+      });
+
+      const isTransientGatewayStatus = res.status === 502 || res.status === 503 || res.status === 504;
+      if (isTransientGatewayStatus && attempt < maxRetries && !externalSignal?.aborted) {
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 350 * (attempt + 1)));
+        continue;
+      }
+
+      const parsed = await parseJsonResponseSafely<T>(res);
+
+      if (!parsed.isJson) {
+        throw new Error(extractNonJsonErrorMessage(res.status, parsed.rawText, resolvedUrl));
+      }
+
+      return {
+        res,
+        data: (parsed.data ?? {}) as T,
+        rawText: parsed.rawText,
+        isJson: true,
+      };
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        if (externalSignal?.aborted && !timedOut) {
+          throw err;
+        }
+        lastError = new Error('Network request timed out. Please check your connection and try again.');
+        if (attempt < maxRetries && !externalSignal?.aborted) {
+          await new Promise((resolve) => globalThis.setTimeout(resolve, 350 * (attempt + 1)));
+          continue;
+        }
+        throw lastError;
+      }
+      const isNetworkTypeError = err instanceof TypeError;
+      if (isNetworkTypeError && attempt < maxRetries && !externalSignal?.aborted) {
+        lastError = err;
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 350 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    } finally {
+      if (timer !== null) {
+        globalThis.clearTimeout(timer);
+      }
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
+
+  throw lastError instanceof Error ? lastError : new Error('Network request failed.');
 }
