@@ -28,10 +28,10 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const handler = require(path.resolve(${JSON.stringify(path.join(apiDir, '_handler.cjs'))}));
 if (typeof handler !== 'function') throw new Error('api/_handler.cjs must export a function');
-function invoke(urlPath) {
+function invoke(urlPath, method = 'GET') {
   return new Promise((resolve, reject) => {
     const req = new EventEmitter();
-    req.method = 'GET';
+    req.method = method;
     req.url = urlPath;
     req.headers = { host: 'smoke-test.vercel.app' };
     req.socket = { remoteAddress: '127.0.0.1' };
@@ -67,11 +67,13 @@ function invoke(urlPath) {
   if (f.status !== 200) throw new Error('/api/fcm/public-config returned ' + f.status + ': ' + f.body);
   const a = await invoke('/api/admin/verify');
   if (a.status !== 401) throw new Error('/api/admin/verify expected 401, got ' + a.status);
+  const r = await invoke('/api/routing/road-distances', 'POST');
+  if (r.status !== 401) throw new Error('/api/routing/road-distances expected 401, got ' + r.status);
   const ah = await invoke('/api/admin/api-health');
   if (ah.status !== 401) throw new Error('/api/admin/api-health expected 401, got ' + ah.status);
   const nf = await invoke('/api/does-not-exist');
   if (nf.status !== 404) throw new Error('/api/does-not-exist expected 404, got ' + nf.status);
-  console.log('[build-vercel-api] smoke test passed (health=200, rewrite=200, fcm=200, admin=401, badApi=404)');
+  console.log('[build-vercel-api] smoke test passed (health=200, rewrite=200, fcm=200, admin=401, routing=401, badApi=404)');
   process.exit(0);
 })().catch((err) => { console.error(err); process.exit(1); });
 `;

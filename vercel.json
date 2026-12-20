@@ -7,7 +7,7 @@
     "api/index.ts": {
       "maxDuration": 60,
       "memory": 1024,
-      "includeFiles": "{api/_handler.cjs,api/_app.cjs,firebase-applet-config.json}",
+      "includeFiles": "{api/_handler.cjs,api/_app.cjs,firebase-applet-config.json,node_modules/sharp/**,node_modules/@img/**,node_modules/detect-libc/**,node_modules/semver/**}",
       "excludeFiles": "{node_modules/@imgly/**,node_modules/onnxruntime-node/**,node_modules/vite/**,dist/**,public/**,dev-dist/**}"
     }
   },

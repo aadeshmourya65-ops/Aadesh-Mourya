@@ -111,8 +111,8 @@ export function getBgRemovalProviderStatus(): BgRemovalProviderStatus {
     perPhotoCostLabel:
       activeProvider === 'neural-local-sharp'
         ? neuralLocalReady
-          ? '₹0 / photo (Built-in Neural Engine + Sharp)'
-          : '₹0 / photo (Sharp Studio Enhancement)'
+          ? '₹0 / photo (Built-in Neural Engine + Sharp Cutout)'
+          : '₹0 / photo (Sharp Studio Background Cutout & Enhancement)'
         : `External API key active (${activeProvider}) with ₹0 local fallback`,
   };
 }
@@ -265,6 +265,224 @@ async function runLocalNeuralSegmentation(pngBuffer: Buffer): Promise<Buffer | n
     },
   });
   return Buffer.from(await resultBlob.arrayBuffer());
+}
+
+function redmeanColorDist(
+  r1: number,
+  g1: number,
+  b1: number,
+  r2: number,
+  g2: number,
+  b2: number
+): number {
+  const rMean = (r1 + r2) * 0.5;
+  const dr = r1 - r2;
+  const dg = g1 - g2;
+  const db = b1 - b2;
+  return Math.sqrt(
+    (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db
+  );
+}
+
+/**
+ * Vercel-safe, zero-bloat foreground cutout using border-seeded BFS flood-fill over
+ * sharp raw pixels. Returns null honestly whenever a distinct background cannot be
+ * separated from the subject (e.g., busy full-bleed photos or uniform blank frames).
+ */
+async function runSharpBorderForegroundCutout(pngBuffer: Buffer): Promise<Buffer | null> {
+  const sharp = await getSharp();
+  const full = await sharp(pngBuffer)
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const fullW = full.info.width;
+  const fullH = full.info.height;
+  if (fullW < 24 || fullH < 24) return null;
+
+  const maskScaleMax = 320;
+  const small = await sharp(full.data, { raw: { width: fullW, height: fullH, channels: 3 } })
+    .resize({ width: maskScaleMax, height: maskScaleMax, fit: 'inside', withoutEnlargement: true })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const mw = small.info.width;
+  const mh = small.info.height;
+  const px = small.data;
+  const total = mw * mh;
+
+  // Build background palette from the perimeter plus dominant uniform tones in the outer 8% ring
+  const bins = new Map<number, { r: number; g: number; b: number; count: number; onEdge: boolean }>();
+  const ringMarginX = Math.max(2, Math.round(mw * 0.08));
+  const ringMarginY = Math.max(2, Math.round(mh * 0.08));
+  let ringTotal = 0;
+
+  for (let y = 0; y < mh; y++) {
+    for (let x = 0; x < mw; x++) {
+      const onEdge = x <= 1 || x >= mw - 2 || y <= 1 || y >= mh - 2;
+      const inRing =
+        onEdge ||
+        x < ringMarginX ||
+        x >= mw - ringMarginX ||
+        y < ringMarginY ||
+        y >= mh - ringMarginY;
+      if (!inRing) continue;
+      ringTotal++;
+      const off = (y * mw + x) * 3;
+      const r = px[off];
+      const g = px[off + 1];
+      const b = px[off + 2];
+      // Quantize to 16-level buckets to cluster lighting noise/gradients cleanly
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      const existing = bins.get(key);
+      if (existing) {
+        existing.r += r;
+        existing.g += g;
+        existing.b += b;
+        existing.count++;
+        if (onEdge) existing.onEdge = true;
+      } else {
+        bins.set(key, { r, g, b, count: 1, onEdge });
+      }
+    }
+  }
+
+  const minDominantCount = Math.max(12, Math.round(ringTotal * 0.05));
+  const palette = [...bins.values()]
+    .filter((entry) => entry.onEdge || entry.count >= minDominantCount)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 24)
+    .map((entry) => ({
+      r: entry.r / entry.count,
+      g: entry.g / entry.count,
+      b: entry.b / entry.count,
+    }));
+
+  if (palette.length === 0) return null;
+
+  const isNearestPaletteClose = (r: number, g: number, b: number, maxDist: number): boolean => {
+    for (let i = 0; i < palette.length; i++) {
+      const c = palette[i];
+      if (redmeanColorDist(r, g, b, c.r, c.g, c.b) <= maxDist) return true;
+    }
+    return false;
+  };
+
+  // BFS flood-fill strictly from image borders (4-connected)
+  const visitedBg = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const enqueueBorder = (x: number, y: number) => {
+    const idx = y * mw + x;
+    if (visitedBg[idx]) return;
+    visitedBg[idx] = 1;
+    queue[tail++] = idx;
+  };
+
+  for (let x = 0; x < mw; x++) {
+    enqueueBorder(x, 0);
+    enqueueBorder(x, mh - 1);
+  }
+  for (let y = 0; y < mh; y++) {
+    enqueueBorder(0, y);
+    enqueueBorder(mw - 1, y);
+  }
+
+  const LOCAL_CONTINUITY_DIST = 34;
+  const PALETTE_STEP_LOCAL_MAX = 96;
+  const PALETTE_MATCH_DIST = 54;
+
+  while (head < tail) {
+    const cur = queue[head++];
+    const cx = cur % mw;
+    const cy = (cur - cx) / mw;
+    const cOff = cur * 3;
+    const cr = px[cOff];
+    const cg = px[cOff + 1];
+    const cb = px[cOff + 2];
+
+    const tryNeighbor = (nx: number, ny: number) => {
+      const nIdx = ny * mw + nx;
+      if (visitedBg[nIdx]) return;
+      const nOff = nIdx * 3;
+      const nr = px[nOff];
+      const ng = px[nOff + 1];
+      const nb = px[nOff + 2];
+      const localDist = redmeanColorDist(cr, cg, cb, nr, ng, nb);
+      if (
+        localDist <= LOCAL_CONTINUITY_DIST ||
+        (localDist <= PALETTE_STEP_LOCAL_MAX &&
+          isNearestPaletteClose(nr, ng, nb, PALETTE_MATCH_DIST))
+      ) {
+        visitedBg[nIdx] = 1;
+        queue[tail++] = nIdx;
+      }
+    };
+
+    if (cx > 0) tryNeighbor(cx - 1, cy);
+    if (cx + 1 < mw) tryNeighbor(cx + 1, cy);
+    if (cy > 0) tryNeighbor(cx, cy - 1);
+    if (cy + 1 < mh) tryNeighbor(cx, cy + 1);
+  }
+
+  // Honest separation check: require meaningful foreground coverage & real color contrast
+  let bgCount = 0;
+  let fgCount = 0;
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  let fgR = 0;
+  let fgG = 0;
+  let fgB = 0;
+  const alphaSmall = Buffer.alloc(total);
+
+  for (let i = 0; i < total; i++) {
+    const off = i * 3;
+    if (visitedBg[i]) {
+      alphaSmall[i] = 0;
+      bgCount++;
+      bgR += px[off];
+      bgG += px[off + 1];
+      bgB += px[off + 2];
+    } else {
+      alphaSmall[i] = 255;
+      fgCount++;
+      fgR += px[off];
+      fgG += px[off + 1];
+      fgB += px[off + 2];
+    }
+  }
+
+  const fgRatio = fgCount / Math.max(1, total);
+  if (bgCount === 0 || fgCount === 0 || fgRatio < 0.04 || fgRatio > 0.88) {
+    return null;
+  }
+
+  const contrastDist = redmeanColorDist(
+    bgR / bgCount,
+    bgG / bgCount,
+    bgB / bgCount,
+    fgR / fgCount,
+    fgG / fgCount,
+    fgB / fgCount
+  );
+  if (contrastDist < 28) {
+    return null;
+  }
+
+  const alphaFull = await sharp(alphaSmall, { raw: { width: mw, height: mh, channels: 1 } })
+    .toColourspace('b-w')
+    .resize(fullW, fullH, { kernel: sharp.kernel.nearest })
+    .toColourspace('b-w')
+    .raw()
+    .toBuffer();
+
+  return sharp(full.data, { raw: { width: fullW, height: fullH, channels: 3 } })
+    .joinChannel(alphaFull, { raw: { width: fullW, height: fullH, channels: 1 } })
+    .png()
+    .toBuffer();
 }
 
 function resolveSafeSubjectWindow(
@@ -509,7 +727,20 @@ export async function enhanceProductPhotoWithBgRemoval(
       providerUsed = 'neural-local-sharp';
     } catch (err) {
       console.warn(
-        '[bg-removal] Local neural segmentation unavailable, falling back to Sharp studio framing:',
+        '[bg-removal] Local neural segmentation unavailable, trying built-in Sharp cutout:',
+        err instanceof Error ? err.message : err
+      );
+      rawCutoutBuffer = null;
+    }
+  }
+
+  if (!rawCutoutBuffer) {
+    try {
+      rawCutoutBuffer = await runSharpBorderForegroundCutout(orientedWorkingPng);
+      providerUsed = 'neural-local-sharp';
+    } catch (err) {
+      console.warn(
+        '[bg-removal] Sharp border cutout unavailable, falling back to studio framing:',
         err instanceof Error ? err.message : err
       );
       rawCutoutBuffer = null;
@@ -526,12 +757,20 @@ export async function enhanceProductPhotoWithBgRemoval(
     foregroundCoverage = measured.foregroundCoverage;
     bgRemoved = foregroundCoverage >= 0.015 && measured.bbox !== null;
     if (bgRemoved && measured.bbox) {
-      const extractW = Math.max(16, measured.bbox.maxX - measured.bbox.minX + 1);
-      const extractH = Math.max(16, measured.bbox.maxY - measured.bbox.minY + 1);
+      const refMeta = await sharp(measured.refinedPng).metadata();
+      const refW = refMeta.width || 0;
+      const refH = refMeta.height || 0;
+      const pad = 2;
+      const left = Math.max(0, measured.bbox.minX - pad);
+      const top = Math.max(0, measured.bbox.minY - pad);
+      const right = refW > 0 ? Math.min(refW - 1, measured.bbox.maxX + pad) : measured.bbox.maxX;
+      const bottom = refH > 0 ? Math.min(refH - 1, measured.bbox.maxY + pad) : measured.bbox.maxY;
+      const extractW = Math.max(16, right - left + 1);
+      const extractH = Math.max(16, bottom - top + 1);
       croppedCutout = await sharp(measured.refinedPng)
         .extract({
-          left: measured.bbox.minX,
-          top: measured.bbox.minY,
+          left,
+          top,
           width: extractW,
           height: extractH,
         })
