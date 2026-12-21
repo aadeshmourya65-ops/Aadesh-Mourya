@@ -25,24 +25,38 @@ function logSafeServerlessError(stage, req, err) {
   const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown serverless error');
   const safeMessage = rawMessage
     .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/([?&](?:apiKey|key|token|secret)=)[^&\s]+/gi, '$1[REDACTED]');
+    .replace(/([?&](?:apiKey|key|token|secret)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, 'AIza[REDACTED]')
+    .replace(/sk_(?:live|test)_[0-9A-Za-z]{16,}/g, 'sk_[REDACTED]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[PRIVATE_KEY_REDACTED]');
 
-  console.error('[OPM Vercel Serverless Error]', {
-    stage,
-    method: req && req.method ? String(req.method) : 'UNKNOWN',
-    path: req ? sanitizeUrlForLog(req.url) : '/api',
-    code: errObj && typeof errObj.code === 'string' ? errObj.code : undefined,
-    status:
-      errObj && typeof errObj.statusCode === 'number'
-        ? errObj.statusCode
-        : errObj && typeof errObj.status === 'number'
-          ? errObj.status
-          : 500,
-    message: safeMessage,
-  });
+  const rawId = req && req.headers ? req.headers['x-vercel-id'] : undefined;
+  const vercelId = Array.isArray(rawId) ? rawId[0] : rawId;
+
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      event: 'opm_vercel_serverless_error',
+      stage,
+      nodeVersion: process.version,
+      region: process.env.VERCEL_REGION || undefined,
+      vercelId: typeof vercelId === 'string' ? vercelId.slice(0, 128) : undefined,
+      method: req && req.method ? String(req.method) : 'UNKNOWN',
+      path: req ? sanitizeUrlForLog(req.url) : '/api',
+      errName: errObj && typeof errObj.name === 'string' ? errObj.name : undefined,
+      code: errObj && typeof errObj.code === 'string' ? errObj.code : undefined,
+      status:
+        errObj && typeof errObj.statusCode === 'number'
+          ? errObj.statusCode
+          : errObj && typeof errObj.status === 'number'
+            ? errObj.status
+            : 500,
+      message: safeMessage,
+    })
+  );
 }
 
-function getApiApp() {
+function getApiApp(req) {
   if (cachedApp) return cachedApp;
   const fs = require('node:fs');
   const path = require('node:path');
@@ -64,16 +78,25 @@ function getApiApp() {
     }
   }
   if (!apiModule) {
-    throw lastError instanceof Error ? lastError : new Error('Unable to load api/_app.cjs');
+    const loadErr = lastError instanceof Error ? lastError : new Error('Unable to load api/_app.cjs');
+    logSafeServerlessError('load-app-bundle', req, loadErr);
+    throw loadErr;
   }
   const createApiApp =
     apiModule.createApiApp || (apiModule.default && apiModule.default.createApiApp);
   if (typeof createApiApp !== 'function') {
-    throw new Error('createApiApp export missing from api/_app.cjs');
+    const exportErr = new Error('createApiApp export missing from api/_app.cjs');
+    logSafeServerlessError('load-app-bundle', req, exportErr);
+    throw exportErr;
   }
-  const instance = createApiApp();
-  cachedApp = instance;
-  return cachedApp;
+  try {
+    const instance = createApiApp();
+    cachedApp = instance;
+    return cachedApp;
+  } catch (err) {
+    logSafeServerlessError('create-api-app', req, err);
+    throw err;
+  }
 }
 
 function isInternalEntryPathname(pathname) {
@@ -238,7 +261,7 @@ function handler(req, res) {
 
     try {
       setRequestUrlSafely(req, normalizeVercelApiRequestUrl(req.url, req.headers));
-      const app = getApiApp();
+      const app = getApiApp(req);
       app(req, res, (expressErr) => {
         if (expressErr) {
           logSafeServerlessError('express-final', req, expressErr);

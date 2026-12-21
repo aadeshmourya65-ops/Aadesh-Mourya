@@ -106,13 +106,18 @@ const app = initializeApp(firebaseConfig);
 
 function createOptimizedFirestore(): Firestore {
   const dbId = firebaseConfig.firestoreDatabaseId;
+  const isEmbedded = isEmbeddedOrRestrictedContext();
+  const transportSettings = isEmbedded
+    ? { experimentalForceLongPolling: true }
+    : { experimentalAutoDetectLongPolling: true };
+
   if (!hasUsableIndexedDb()) {
     try {
       return initializeFirestore(
         app,
         {
           localCache: memoryLocalCache(),
-          experimentalAutoDetectLongPolling: true,
+          ...transportSettings,
         },
         dbId
       );
@@ -123,7 +128,7 @@ function createOptimizedFirestore(): Firestore {
 
   try {
     const canMultiTab =
-      !isEmbeddedOrRestrictedContext() &&
+      !isEmbedded &&
       typeof navigator !== 'undefined' &&
       'locks' in navigator &&
       typeof BroadcastChannel !== 'undefined';
@@ -134,7 +139,7 @@ function createOptimizedFirestore(): Firestore {
         localCache: persistentLocalCache({
           tabManager: canMultiTab ? persistentMultipleTabManager() : persistentSingleTabManager({}),
         }),
-        experimentalAutoDetectLongPolling: true,
+        ...transportSettings,
       },
       dbId
     );
@@ -144,7 +149,7 @@ function createOptimizedFirestore(): Firestore {
         app,
         {
           localCache: memoryLocalCache(),
-          experimentalAutoDetectLongPolling: true,
+          ...transportSettings,
         },
         dbId
       );
@@ -432,29 +437,16 @@ export async function verifyFirebaseConnection(
         );
       }
 
-      if (auth.currentUser) {
-        const userDocRef = doc(db, 'users', auth.currentUser.uid);
-        try {
+      const runProbeOnce = async (): Promise<void> => {
+        if (auth.currentUser) {
           await withTimeout(
-            getDocFromServer(userDocRef),
+            getDocFromServer(doc(db, 'users', auth.currentUser.uid)),
             timeoutMs,
             'Firebase Firestore server connection timed out.',
             'deadline-exceeded'
           );
-        } catch (probeErr) {
-          if (isTargetIdCollisionError(probeErr)) {
-            await recoverFirestoreWatchStream(true);
-            await withTimeout(
-              getDocFromServer(userDocRef),
-              timeoutMs,
-              'Firebase Firestore server connection timed out.',
-              'deadline-exceeded'
-            );
-          } else {
-            throw probeErr;
-          }
+          return;
         }
-      } else {
         // Direct Firestore Web SDK reachability probe (no /api/health call).
         // permission-denied proves Firestore responded online and enforced rules.
         try {
@@ -467,12 +459,38 @@ export async function verifyFirebaseConnection(
         } catch (probeErr) {
           const probeCode = extractFirestoreErrorCode(probeErr);
           const probeMsg = probeErr instanceof Error ? probeErr.message.toLowerCase() : '';
-          if (probeCode === 'permission-denied' || probeMsg.includes('missing or insufficient permissions')) {
+          if (
+            probeCode === 'permission-denied' ||
+            probeMsg.includes('missing or insufficient permissions')
+          ) {
             // Reachable — Firestore actively enforced security rules for signed-out probe
-          } else {
-            throw probeErr;
+            return;
           }
+          throw probeErr;
         }
+      };
+
+      try {
+        await runProbeOnce();
+      } catch (firstErr) {
+        const firstCode = extractFirestoreErrorCode(firstErr);
+        const firstMsg = firstErr instanceof Error ? firstErr.message.toLowerCase() : '';
+        const shouldRetry =
+          isTargetIdCollisionError(firstErr) ||
+          firstCode === 'unavailable' ||
+          firstCode === 'deadline-exceeded' ||
+          firstMsg.includes('client is offline') ||
+          firstMsg.includes('failed to get document');
+        if (!shouldRetry) {
+          throw firstErr;
+        }
+        if (isTargetIdCollisionError(firstErr)) {
+          await recoverFirestoreWatchStream(true);
+        } else {
+          await enableNetwork(db).catch(() => undefined);
+          await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 650));
+        }
+        await runProbeOnce();
       }
 
       const okState: FirebaseConnectionState = {
@@ -537,7 +555,7 @@ if (typeof window !== 'undefined') {
   });
   globalThis.setTimeout(() => {
     void verifyFirebaseConnection(10000);
-  }, 400);
+  }, 1200);
 }
 
 export enum OperationType {

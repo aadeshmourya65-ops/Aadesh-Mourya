@@ -86,6 +86,15 @@ export function normalizeVercelApiRequestUrl(
   return rawUrl || '/api';
 }
 
+function redactEntryErrorMessage(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/([?&](?:apiKey|key|token|secret)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, 'AIza[REDACTED]')
+    .replace(/sk_(?:live|test)_[0-9A-Za-z]{16,}/g, 'sk_[REDACTED]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[PRIVATE_KEY_REDACTED]');
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
     const entry = loadCjsEntry();
@@ -102,11 +111,25 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     await targetHandler(req, res);
   } catch (err) {
-    console.error('[OPM Vercel Entrypoint Error]', {
-      method: req?.method || 'UNKNOWN',
-      url: String(req?.url || '/api').split('?')[0],
-      message: err instanceof Error ? err.message : String(err || 'Unknown entrypoint error'),
-    });
+    const errObj = err && typeof err === 'object' ? (err as { name?: unknown; code?: unknown }) : null;
+    const rawId = req?.headers?.['x-vercel-id'];
+    const vercelId = Array.isArray(rawId) ? rawId[0] : rawId;
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        event: 'opm_vercel_entrypoint_error',
+        nodeVersion: process.version,
+        region: process.env.VERCEL_REGION || undefined,
+        vercelId: typeof vercelId === 'string' ? vercelId.slice(0, 128) : undefined,
+        method: req?.method || 'UNKNOWN',
+        url: String(req?.url || '/api').split('?')[0],
+        errName: typeof errObj?.name === 'string' ? errObj.name : undefined,
+        errCode: typeof errObj?.code === 'string' ? errObj.code : undefined,
+        message: redactEntryErrorMessage(
+          err instanceof Error ? err.message : String(err || 'Unknown entrypoint error')
+        ),
+      })
+    );
     if (res && !res.writableEnded && !res.destroyed) {
       if (!res.headersSent) {
         res.statusCode = 500;

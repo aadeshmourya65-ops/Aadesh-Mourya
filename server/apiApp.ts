@@ -70,25 +70,38 @@ function sanitizeApiPathForLog(rawUrl: unknown): string {
 function redactSensitiveText(raw: string): string {
   return raw
     .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/([?&](?:apiKey|key|token|secret)=)[^&\s]+/gi, '$1[REDACTED]');
+    .replace(/([?&](?:apiKey|key|token|secret)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, 'AIza[REDACTED]')
+    .replace(/sk_(?:live|test)_[0-9A-Za-z]{16,}/g, 'sk_[REDACTED]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[PRIVATE_KEY_REDACTED]');
 }
 
 function safeLogApiError(context: string, req: express.Request | null, err: unknown, status = 500) {
-  const errObj = err && typeof err === 'object' ? (err as { code?: unknown; type?: unknown }) : null;
+  const errObj = err && typeof err === 'object' ? (err as { name?: unknown; code?: unknown; type?: unknown }) : null;
   const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown API error');
-  console.error('[OPM API Error]', {
-    context,
-    method: req?.method || 'UNKNOWN',
-    path: req ? sanitizeApiPathForLog(req.originalUrl || req.url) : '/api',
-    status,
-    code:
-      typeof errObj?.code === 'string'
-        ? errObj.code
-        : typeof errObj?.type === 'string'
-          ? errObj.type
-          : undefined,
-    message: redactSensitiveText(rawMessage),
-  });
+  const rawId = req?.headers?.['x-vercel-id'];
+  const vercelId = Array.isArray(rawId) ? rawId[0] : rawId;
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      event: 'opm_api_error',
+      context,
+      nodeVersion: process.version,
+      region: process.env.VERCEL_REGION || undefined,
+      vercelId: typeof vercelId === 'string' ? vercelId.slice(0, 128) : undefined,
+      method: req?.method || 'UNKNOWN',
+      path: req ? sanitizeApiPathForLog(req.originalUrl || req.url) : '/api',
+      status,
+      errName: typeof errObj?.name === 'string' ? errObj.name : undefined,
+      code:
+        typeof errObj?.code === 'string'
+          ? errObj.code
+          : typeof errObj?.type === 'string'
+            ? errObj.type
+            : undefined,
+      message: redactSensitiveText(rawMessage),
+    })
+  );
 }
 
 function asyncHandler<TReq extends express.Request = express.Request>(
@@ -1848,6 +1861,18 @@ export function createApiApp(): express.Express {
   });
   app.use(express.json({ limit: '25mb' }));
 
+  let cachedSharpResolvable: boolean | null = null;
+  const isSharpResolvable = (): boolean => {
+    if (cachedSharpResolvable !== null) return cachedSharpResolvable;
+    try {
+      const sharpPkgDir = path.resolve(process.cwd(), 'node_modules', 'sharp', 'package.json');
+      cachedSharpResolvable = fs.existsSync(sharpPkgDir);
+    } catch {
+      cachedSharpResolvable = false;
+    }
+    return cachedSharpResolvable;
+  };
+
   const buildHealthPayload = () => {
     const stripeReady = Boolean(stripeSecretKey && !stripeInitError);
     const geminiReady = Boolean(geminiApiKey && !geminiInitError);
@@ -1868,6 +1893,29 @@ export function createApiApp(): express.Express {
       vapidConfigured: isVapidEnvConfigured(),
       mapStyle: googleMapsApiKey ? 'google-maps' : 'osm-bright',
       routeMode: 'two-wheeler-drive',
+      diagnostics: {
+        runtime: {
+          nodeVersion: process.version,
+          isVercel: process.env.VERCEL === '1',
+          region: process.env.VERCEL_REGION || 'local',
+        },
+        core: {
+          ok: true,
+          expressReady: true,
+          sharpPackagePresent: isSharpResolvable(),
+        },
+        firebase: {
+          projectId: firebaseConfig.projectId,
+          databaseIdConfigured: Boolean(firebaseConfig.firestoreDatabaseId),
+          adminAppInitialized: Boolean(cachedAdminApp),
+          adminAuthReady: Boolean(cachedAdminAuth),
+          adminMessagingReady: Boolean(cachedAdminMessaging),
+          adminInitError: Boolean(adminAppInitError || adminAuthInitError || adminMessagingInitError),
+          credentialsEnvPresent: Boolean(
+            process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.FIREBASE_SERVICE_ACCOUNT
+          ),
+        },
+      },
       ...(sdkErrors.length > 0 ? { sdkErrors } : {}),
     });
   };
