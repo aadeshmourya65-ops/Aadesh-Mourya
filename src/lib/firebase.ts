@@ -1,12 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
-  disableNetwork,
   doc,
   type DocumentData,
   type DocumentReference,
   type DocumentSnapshot,
-  enableNetwork,
   Firestore,
   type FirestoreError,
   getDocFromServer,
@@ -14,9 +12,6 @@ import {
   initializeFirestore,
   memoryLocalCache,
   onSnapshot,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  persistentSingleTabManager,
   type Query,
   type QuerySnapshot,
   type Unsubscribe,
@@ -111,51 +106,19 @@ function createOptimizedFirestore(): Firestore {
     ? { experimentalForceLongPolling: true }
     : { experimentalAutoDetectLongPolling: true };
 
-  if (!hasUsableIndexedDb()) {
-    try {
-      return initializeFirestore(
-        app,
-        {
-          localCache: memoryLocalCache(),
-          ...transportSettings,
-        },
-        dbId
-      );
-    } catch {
-      return getFirestore(app, dbId);
-    }
-  }
-
+  // Use memoryLocalCache() to avoid persistentLocalCache / multi-tab IndexedDB
+  // watch-target sync collisions (Firestore 13.4.0 INTERNAL ASSERTION FAILED ca9 / b815).
   try {
-    const canMultiTab =
-      !isEmbedded &&
-      typeof navigator !== 'undefined' &&
-      'locks' in navigator &&
-      typeof BroadcastChannel !== 'undefined';
-
     return initializeFirestore(
       app,
       {
-        localCache: persistentLocalCache({
-          tabManager: canMultiTab ? persistentMultipleTabManager() : persistentSingleTabManager({}),
-        }),
+        localCache: memoryLocalCache(),
         ...transportSettings,
       },
       dbId
     );
   } catch {
-    try {
-      return initializeFirestore(
-        app,
-        {
-          localCache: memoryLocalCache(),
-          ...transportSettings,
-        },
-        dbId
-      );
-    } catch {
-      return getFirestore(app, dbId);
-    }
+    return getFirestore(app, dbId);
   }
 }
 
@@ -344,15 +307,17 @@ export async function fetchServerHealthSnapshot(
 let inFlightVerifyConnection: Promise<FirebaseConnectionState> | null = null;
 let inFlightWatchStreamRecovery: Promise<boolean> | null = null;
 let lastWatchStreamRecoveryAt = 0;
-let networkDisabledByApp = false;
 
 let watchStreamRecoveryCount = 0;
 
 /**
- * Cleanly resets Firestore's active Watch/Write streams when the Listen stream
- * encounters a target-ID desync (e.g. `Target ID already exists: 1002`).
- * Serialized behind a single-flight mutex and cooldown so concurrent listeners
- * never thrash `enableNetwork(db)` while a stream is half-open.
+ * Coordinates WatchStream recovery cooldown when a listener hits a target-ID
+ * collision (e.g. `Target ID already exists: 1002`).
+ * Intentionally avoids calling disableNetwork(db)/enableNetwork(db) while
+ * other onSnapshot listeners are active, because tearing down the shared
+ * Listen stream mid-flight triggers Firestore 13.4.0's WatchChangeAggregator
+ * internal assertion (ID: ca9 / b815, We: -1).
+ * Individual colliding listeners unsubscribe and re-attach with staggered backoff.
  */
 export async function recoverFirestoreWatchStream(force = false): Promise<boolean> {
   if (inFlightWatchStreamRecovery) {
@@ -367,17 +332,10 @@ export async function recoverFirestoreWatchStream(force = false): Promise<boolea
   let recovery: Promise<boolean> | null = null;
   recovery = (async (): Promise<boolean> => {
     try {
-      networkDisabledByApp = true;
-      await disableNetwork(db).catch(() => undefined);
-      // Allow all active watch targets to finish draining before reopening the Listen stream
-      await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 250));
-      await enableNetwork(db).catch(() => undefined);
-      networkDisabledByApp = false;
+      // Short cooldown window lets the colliding target unsubscribe cleanly before re-attach
+      await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 200));
       lastWatchStreamRecoveryAt = Date.now();
       return true;
-    } catch {
-      networkDisabledByApp = false;
-      return false;
     } finally {
       if (inFlightWatchStreamRecovery === recovery) {
         inFlightWatchStreamRecovery = null;
@@ -426,9 +384,6 @@ export async function verifyFirebaseConnection(
     try {
       if (inFlightWatchStreamRecovery) {
         await inFlightWatchStreamRecovery;
-      } else if (networkDisabledByApp) {
-        await enableNetwork(db).catch(() => undefined);
-        networkDisabledByApp = false;
       }
 
       if (typeof auth.authStateReady === 'function') {
@@ -476,18 +431,18 @@ export async function verifyFirebaseConnection(
         const firstCode = extractFirestoreErrorCode(firstErr);
         const firstMsg = firstErr instanceof Error ? firstErr.message.toLowerCase() : '';
         const shouldRetry =
-          isTargetIdCollisionError(firstErr) ||
-          firstCode === 'unavailable' ||
-          firstCode === 'deadline-exceeded' ||
-          firstMsg.includes('client is offline') ||
-          firstMsg.includes('failed to get document');
+          !isInternalAssertionError(firstErr) &&
+          (isTargetIdCollisionError(firstErr) ||
+            firstCode === 'unavailable' ||
+            firstCode === 'deadline-exceeded' ||
+            firstMsg.includes('client is offline') ||
+            firstMsg.includes('failed to get document'));
         if (!shouldRetry) {
           throw firstErr;
         }
         if (isTargetIdCollisionError(firstErr)) {
           await recoverFirestoreWatchStream(true);
         } else {
-          await enableNetwork(db).catch(() => undefined);
           await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 650));
         }
         await runProbeOnce();
@@ -504,24 +459,28 @@ export async function verifyFirebaseConnection(
       const rawCode = extractFirestoreErrorCode(error);
       const rawMsg = error instanceof Error ? error.message : String(error ?? '');
       const lower = rawMsg.toLowerCase();
+      const internalAssertion = isInternalAssertionError(error);
       const targetCollision = isTargetIdCollisionError(error);
       const isOffline =
-        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-        rawCode === 'unavailable' ||
-        rawCode === 'deadline-exceeded' ||
-        lower.includes('client is offline') ||
-        lower.includes('network') ||
-        lower.includes('failed to fetch') ||
-        lower.includes('aborted') ||
-        lower.includes('timed out');
+        !internalAssertion &&
+        ((typeof navigator !== 'undefined' && navigator.onLine === false) ||
+          rawCode === 'unavailable' ||
+          rawCode === 'deadline-exceeded' ||
+          lower.includes('client is offline') ||
+          lower.includes('network') ||
+          lower.includes('failed to fetch') ||
+          lower.includes('aborted') ||
+          lower.includes('timed out'));
 
       const failedState: FirebaseConnectionState = {
         status: isOffline ? 'offline' : 'error',
-        error: targetCollision
-          ? 'Realtime Firestore sync stream is reconnecting. Please tap Retry.'
-          : isOffline
-            ? 'Unable to reach OPM MART / Firebase servers. Check your mobile internet and tap Retry.'
-            : rawMsg || 'Unable to connect to Firebase.',
+        error: internalAssertion
+          ? 'Realtime database sync encountered an unexpected state. Please reload the page to reconnect safely.'
+          : targetCollision
+            ? 'Realtime Firestore sync stream is reconnecting. Please tap Retry.'
+            : isOffline
+              ? 'Unable to reach OPM MART / Firebase servers. Check your mobile internet and tap Retry.'
+              : rawMsg || 'Unable to connect to Firebase.',
         lastCheckedAt: Date.now(),
       };
       if (isOffline) {
@@ -640,6 +599,26 @@ export function extractFirestoreErrorCode(error: unknown): string {
   return '';
 }
 
+export function isInternalAssertionError(error: unknown): boolean {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  let parsedError = raw;
+  if (raw.trim().startsWith('{') && raw.trim().endsWith('}')) {
+    try {
+      const info = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
+      if (info.error) parsedError = info.error;
+    } catch {
+      // ignore JSON parse error
+    }
+  }
+  const lower = `${raw} ${parsedError}`.toLowerCase();
+  return (
+    lower.includes('internal assertion failed') ||
+    lower.includes('unexpected state (id: ca9)') ||
+    lower.includes('unexpected state (id: b815)') ||
+    (lower.includes('unexpected state') && (lower.includes('id: ca9') || lower.includes('id: b815')))
+  );
+}
+
 export function isTargetIdCollisionError(error: unknown): boolean {
   const raw = error instanceof Error ? error.message : String(error ?? '');
   let parsedError = raw;
@@ -655,6 +634,11 @@ export function isTargetIdCollisionError(error: unknown): boolean {
 }
 
 export function isTransientFirestoreError(error: unknown): boolean {
+  // Never retry once the Firestore SDK instance hits an internal assertion (e.g. b815 / ca9)
+  if (isInternalAssertionError(error)) {
+    return false;
+  }
+
   // Watch-stream target ID collisions (e.g. `Target ID already exists: 1002`)
   // report gRPC ALREADY_EXISTS from the Listen stream, NOT a document conflict,
   // and are always recoverable via WatchStream reset + retry.
@@ -755,9 +739,6 @@ export async function ensureFirestoreNetworkReady(requireAuth = false): Promise<
 
   if (inFlightWatchStreamRecovery) {
     await inFlightWatchStreamRecovery;
-  } else if (networkDisabledByApp) {
-    await enableNetwork(db).catch(() => undefined);
-    networkDisabledByApp = false;
   }
 }
 
@@ -1054,6 +1035,12 @@ export function formatFirestorePermissionError(
   }
 
   const hasLocalDraft = options?.localDataPreserved === true;
+  if (isInternalAssertionError(error)) {
+    return hasLocalDraft
+      ? 'Realtime database sync encountered an unexpected state. Your form data is safe — please reload the page to reconnect safely.'
+      : 'Realtime database sync encountered an unexpected state. Please reload the page to reconnect safely.';
+  }
+
   const lower = `${rawCode} ${parsedError}`.toLowerCase();
   if (
     rawCode === 'permission-denied' ||
@@ -1193,6 +1180,10 @@ export function subscribeResilientSnapshot(
     const handleError = (err: unknown) => {
       if (disposed) return;
       errored = true;
+      if (isInternalAssertionError(err)) {
+        onError?.(err as FirestoreError);
+        return;
+      }
       if (isTargetIdCollisionError(err) && retryCount < maxTargetRetries) {
         retryCount += 1;
         // Stagger colliding listeners so 8-12 streams never re-attach on the same tick

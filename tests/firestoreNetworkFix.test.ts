@@ -17,6 +17,7 @@ import {
   FIRESTORE_DATABASE_ID,
   formatFirestorePermissionError,
   handleFirestoreError,
+  isInternalAssertionError,
   isTargetIdCollisionError,
   isTransientFirestoreError,
   OperationType,
@@ -468,5 +469,33 @@ test('all Firestore service listeners use subscribeResilientSnapshot and avoid u
     /window\.addEventListener\('online'[\s\S]{0,180}enableNetwork\(/,
     'window online listener must not unconditionally spam enableNetwork(db)'
   );
+  assert.doesNotMatch(
+    firebaseLibSrc,
+    /persistentMultipleTabManager\(/,
+    'Firestore init must use memoryLocalCache() instead of persistentMultipleTabManager() to avoid ca9/b815 assertions'
+  );
+  assert.doesNotMatch(
+    firebaseLibSrc,
+    /await\s+disableNetwork\(/,
+    'recoverFirestoreWatchStream must not call disableNetwork(db) while active onSnapshot listeners are mounted'
+  );
 });
 
+test('isInternalAssertionError detects Firestore 13.4.0 b815/ca9 crashes, disables retries, and hides minified stack traces', () => {
+  const assertionErr = new Error(
+    'FIRESTORE (13.4.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: b815) CONTEXT: {"VE":"Error: FIRESTORE (13.4.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: ca9) CONTEXT: {\\"We\\":-1,\\"targetId\\":1046}\\n at su (https://opg-mart.vercel.app/assets/vendor-firebase-SME7vPFN.js:24:15416)"}'
+  );
+  assert.equal(isInternalAssertionError(assertionErr), true);
+  assert.equal(isTransientFirestoreError(assertionErr), false);
+
+  const formatted = formatFirestorePermissionError(assertionErr);
+  assert.match(formatted, /reload the page/i);
+  assert.doesNotMatch(formatted, /vendor-firebase|INTERNAL ASSERTION|targetId/i);
+
+  const formattedDraft = formatFirestorePermissionError(assertionErr, { localDataPreserved: true });
+  assert.match(formattedDraft, /form data is safe/i);
+  assert.match(formattedDraft, /reload the page/i);
+
+  assert.equal(isInternalAssertionError(new Error('Target ID already exists: 1002')), false);
+  assert.equal(isInternalAssertionError(new Error('Missing or insufficient permissions.')), false);
+});
