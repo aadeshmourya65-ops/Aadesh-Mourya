@@ -10,6 +10,15 @@ if (!fs.existsSync(apiDir)) {
   fs.mkdirSync(apiDir, { recursive: true });
 }
 
+const conflictingApiEntries = fs
+  .readdirSync(apiDir)
+  .filter((name) => name !== 'index.ts' && !name.startsWith('_') && /\.(?:ts|js|cjs|mjs)$/i.test(name));
+if (conflictingApiEntries.length > 0) {
+  throw new Error(
+    `[build-vercel-api] Conflicting Vercel function files detected in api/: ${conflictingApiEntries.join(', ')}. Delete them so only api/index.ts is exposed as the Vercel serverless route.`
+  );
+}
+
 await build({
   entryPoints: [path.join(rootDir, 'server/apiApp.ts')],
   bundle: true,
